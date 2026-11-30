@@ -56,7 +56,6 @@ export default function StudentToolbar({
         aria-label="Sort students"
       >
         <option value="name:asc">Name (A–Z)</option>
-        <option value="id:asc">Student ID (001 first)</option>
         <option value="name:desc">Name (Z–A)</option>
         <option value="date:desc">Newest first</option>
         <option value="date:asc">Oldest first</option>
