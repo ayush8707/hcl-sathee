@@ -125,7 +125,7 @@ const percentStatusMeta = (percent) => {
   return { statusKey: "low", statusLabel: "Low" };
 };
 
-function TimeCell({ label, time, location, photoUrl, onViewPhoto }) {
+function TimeCell({ label, time, location, photoUrl, onViewPhoto, sentAt }) {
   return (
     <div className="flex flex-col gap-1 py-1">
       <div className="text-xs font-medium text-slate-500 uppercase tracking-wide">{label}</div>
@@ -142,6 +142,14 @@ function TimeCell({ label, time, location, photoUrl, onViewPhoto }) {
         ) : null}
         <span className="flex-1 text-center">{formatTime(time)}</span>
       </div>
+      {sentAt ? (
+        <span
+          className="text-center text-[11px] font-medium text-amber-700"
+          title="Taken with no internet and saved on the phone; this is when it reached the server."
+        >
+          📱 Sent later at {formatTime(sentAt)}
+        </span>
+      ) : null}
       {location ? (
         <a
           href={mapLink(location.lat, location.lng)}
@@ -502,10 +510,10 @@ export default function SatheeMitraAttendance({
                     ) : (
                       <>
                         <td className="px-5 py-4 align-middle">
-                          <TimeCell label="Arrival" time={record.arrivalTime} location={record.arrivalLocation} photoUrl={record.arrivalPhotoUrl} onViewPhoto={(url, title) => setPhoto({ url, title: `${mitra.name || "SATHEE MITRA"} · ${title}` })} />
+                          <TimeCell label="Arrival" time={record.arrivalTime} sentAt={record.arrivalSentAt} location={record.arrivalLocation} photoUrl={record.arrivalPhotoUrl} onViewPhoto={(url, title) => setPhoto({ url, title: `${mitra.name || "SATHEE MITRA"} · ${title}` })} />
                         </td>
                         <td className="px-5 py-4 align-middle">
-                          <TimeCell label="Departure" time={record.departureTime} location={record.departureLocation} photoUrl={record.departurePhotoUrl} onViewPhoto={(url, title) => setPhoto({ url, title: `${mitra.name || "SATHEE MITRA"} · ${title}` })} />
+                          <TimeCell label="Departure" time={record.departureTime} sentAt={record.departureSentAt} location={record.departureLocation} photoUrl={record.departurePhotoUrl} onViewPhoto={(url, title) => setPhoto({ url, title: `${mitra.name || "SATHEE MITRA"} · ${title}` })} />
                         </td>
                       </>
                     )}
