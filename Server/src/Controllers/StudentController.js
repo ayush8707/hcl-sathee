@@ -213,8 +213,13 @@ const createStudentRecord = async (body = {}) => {
       ? String(body.name)
       : `${body.firstName || ""} ${body.lastName || ""}`.trim();
 
-  if (!name || !gender || !email) {
-    return { ok: false, status: 400, message: "Name, gender, and email are required" };
+  // Email is optional: many students don't have one.
+  if (!name || !gender) {
+    return { ok: false, status: 400, message: "Name and gender are required" };
+  }
+  const normalizedEmail = String(email || "").trim().toLowerCase() || null;
+  if (normalizedEmail && !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+    return { ok: false, status: 400, message: "Email address looks wrong (or leave it blank)" };
   }
 
   const normalizedPhone = normalizePhone10(phone);
@@ -245,8 +250,7 @@ const createStudentRecord = async (body = {}) => {
     return { ok: false, status: 400, message: resolved.message };
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
-  if (await Student.findByEmail(normalizedEmail)) {
+  if (normalizedEmail && (await Student.findByEmail(normalizedEmail))) {
     return { ok: false, status: 409, message: "A student with this email already exists" };
   }
 
@@ -518,13 +522,16 @@ exports.updateStudent = wrap(
       patch.gender = String(gender).trim();
     }
     if (email != null) {
-      const normalizedEmail = String(email).trim().toLowerCase();
-      if (!normalizedEmail) {
-        return fail(res, 400, "Email cannot be empty");
-      }
-      const found = await Student.findByEmail(normalizedEmail);
-      if (found && String(found.id) !== String(existing.id)) {
-        return fail(res, 409, "A student with this email already exists");
+      // Blank clears it: email is optional.
+      const normalizedEmail = String(email).trim().toLowerCase() || null;
+      if (normalizedEmail) {
+        if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+          return fail(res, 400, "Email address looks wrong (or leave it blank)");
+        }
+        const found = await Student.findByEmail(normalizedEmail);
+        if (found && String(found.id) !== String(existing.id)) {
+          return fail(res, 409, "A student with this email already exists");
+        }
       }
       patch.email = normalizedEmail;
     }

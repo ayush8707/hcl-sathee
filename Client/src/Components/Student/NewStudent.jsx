@@ -106,8 +106,9 @@ export default function NewStudent({ open, onClose, onSubmit, error, submitting,
   const validate = () => {
     const errors = {};
     if (!form.firstName.trim()) errors.firstName = "First name is required";
-    if (!form.email.trim()) errors.email = "Email is required";
-    else if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = "Enter a valid email address";
+    // Email is optional (many students don't have one), but must look right if given.
+    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim()))
+      errors.email = "Enter a valid email address, or leave it blank";
     if (!isValidPhone10(form.phone)) errors.phone = "Enter a 10-digit mobile number";
     if (!isOptionalPhone10(form.fatherPhone)) errors.fatherPhone = "Must be 10 digits or left blank";
     if (!isOptionalPhone10(form.motherPhone)) errors.motherPhone = "Must be 10 digits or left blank";
@@ -329,8 +330,7 @@ export default function NewStudent({ open, onClose, onSubmit, error, submitting,
 
             <Section step={3} title="Contact details" description="Used for notices and login invitations.">
               <Field
-                label="Email address"
-                required
+                label="Email address (optional)"
                 type="email"
                 value={form.email}
                 onChange={(v) => handleChange("email", v)}
