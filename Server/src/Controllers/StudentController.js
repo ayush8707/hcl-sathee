@@ -259,11 +259,16 @@ const createStudentRecord = async (body = {}) => {
 
   // Auto-generated IDs are sequential per Kendra: RJ-JU-001, RJ-JU-002, ...
   // (falls back to the old STU-prefix scheme for centres with no Kendra ID
-  // yet, e.g. custom centres). An explicitly supplied studentId is never
-  // overridden, and the sequence is only consumed when actually needed.
+  // yet, e.g. custom centres). An explicitly supplied studentId is kept,
+  // except a bare number ("19", a roll number from an Excel sheet) at a
+  // Kendra with an ID: that becomes the Roll / Enrollment No and the student
+  // still gets a proper Kendra ID, so the list doesn't mix "19" and RJ-JU-004.
+  const kendraId = getCentreId(centre);
+  const suppliedId = String(studentId ?? "").trim();
+  const rollNumber = kendraId && /^\d+$/.test(suppliedId) ? suppliedId : null;
+  const keptId = rollNumber ? "" : suppliedId;
   let autoStudentId = `STU${suffix}`;
-  if (!studentId?.trim()) {
-    const kendraId = getCentreId(centre);
+  if (!keptId) {
     if (kendraId) {
       const prefix = getStudentIdPrefix(centre);
       const sequence = await getNextStudentSequence(kendraId);
@@ -272,8 +277,8 @@ const createStudentRecord = async (body = {}) => {
   }
 
   const student = await Student.create({
-    studentId: studentId?.trim() || autoStudentId,
-    enrollmentNo: enrollmentNo?.trim() || `ENR${suffix}`,
+    studentId: keptId || autoStudentId,
+    enrollmentNo: String(enrollmentNo ?? "").trim() || rollNumber || `ENR${suffix}`,
     name: name.trim(),
     gender: gender.trim(),
     email: normalizedEmail,
