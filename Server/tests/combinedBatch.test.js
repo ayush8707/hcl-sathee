@@ -1,4 +1,5 @@
 const assert = require("assert");
+const TODAY = require("../src/Utils/attendanceDates").indiaDate();
 const path = require("path");
 
 const stub = (rel, exports) => {
@@ -32,7 +33,7 @@ const call = (req) =>
   const { body } = await call({
     user: { role: "SATHEE MITRA", centre: "HCL RAJASTHAN" },
     body: {
-      date: "2026-11-28",
+      date: TODAY,
       subject: "Quantitative Aptitude",
       time: "09:00–10:00",
       course: "SSC",
@@ -56,7 +57,7 @@ const call = (req) =>
   upserts.length = 0;
   const bad = await call({
     user: { role: "SATHEE MITRA", centre: "HCL RAJASTHAN" },
-    body: { date: "2026-11-28", subject: "English Language", course: "SSC", records: [{ studentId: 3, status: "present" }] },
+    body: { date: TODAY, subject: "English Language", course: "SSC", records: [{ studentId: 3, status: "present" }] },
   });
   assert.strictEqual(bad.body.savedCount, 0);
   assert.match(bad.body.errors[0].message, /not enrolled in subject English Language/);
@@ -65,7 +66,7 @@ const call = (req) =>
   upserts.length = 0;
   await call({
     user: { role: "ADMIN" },
-    body: { date: "2026-11-28", subject: "Reasoning Ability", course: "SSC", records: [{ studentId: 1, status: "present" }] },
+    body: { date: TODAY, subject: "Reasoning Ability", course: "SSC", records: [{ studentId: 1, status: "present" }] },
   });
   assert.strictEqual(upserts[0].subject, "Reasoning Ability");
   assert.strictEqual(upserts[0].course, "SSC");

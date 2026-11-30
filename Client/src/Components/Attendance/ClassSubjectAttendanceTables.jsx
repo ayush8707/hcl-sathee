@@ -6,7 +6,7 @@ import {
   saveDailySubjectAttendance,
 } from "../../services/dailySubjectAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
-import { getTodaysClasses } from "../../utils/todayClasses";
+import { getClassesForDay, weekdayNameFromDate } from "../../utils/todayClasses";
 import { classSubjectFor } from "../../utils/combinedBatches";
 
 const toInputDate = (date = new Date()) => {
@@ -460,7 +460,26 @@ export default function ClassSubjectAttendanceTables({
   const [appliedTime, setAppliedTime] = useState("");
   const [appliedCourse, setAppliedCourse] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
-  const date = useMemo(() => toInputDate(), []);
+  // 0 = today; 1-2 = a class forgotten yesterday or the day before (the
+  // server allows a SATHEE MITRA up to 2 days late).
+  const [daysBack, setDaysBack] = useState(0);
+  const dayOptions = useMemo(
+    () =>
+      [0, 1, 2].map((back) => {
+        const d = new Date();
+        d.setDate(d.getDate() - back);
+        return {
+          back,
+          date: toInputDate(d),
+          weekday: weekdayNameFromDate(d),
+          label: back === 0 ? "Today" : back === 1 ? "Yesterday" : d.toLocaleDateString("en-IN", { weekday: "long" }),
+          long: d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }),
+        };
+      }),
+    []
+  );
+  const selectedDay = dayOptions[daysBack];
+  const date = selectedDay.date;
 
   useEffect(() => {
     let cancelled = false;
@@ -508,8 +527,8 @@ export default function ClassSubjectAttendanceTables({
   }, [timetable]);
 
   const { day, classes, unsupported } = useMemo(
-    () => getTodaysClasses(timetable),
-    [timetable]
+    () => getClassesForDay(timetable, selectedDay.weekday),
+    [timetable, selectedDay.weekday]
   );
 
   const subjectOptions = useMemo(
@@ -573,7 +592,7 @@ export default function ClassSubjectAttendanceTables({
     );
   }
 
-  if (unsupported || !classes.length) {
+  if (unsupported || (!classes.length && daysBack === 0 && !timetable)) {
     return null;
   }
 
@@ -586,6 +605,37 @@ export default function ClassSubjectAttendanceTables({
           table is locked.
         </p>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Which day">
+        {dayOptions.map((option) => (
+          <button
+            key={option.back}
+            type="button"
+            aria-pressed={daysBack === option.back}
+            onClick={() => setDaysBack(option.back)}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-inset transition ${
+              daysBack === option.back
+                ? "bg-blue-600 text-white ring-blue-600"
+                : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      {daysBack > 0 ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Marking a forgotten class for <strong>{selectedDay.long}</strong>. That&apos;s allowed up to 2 days
+          late; the admin will see it was marked late.
+        </p>
+      ) : null}
+
+      {!classes.length ? (
+        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">
+          No classes on the timetable for {selectedDay.long}.
+        </p>
+      ) : null}
 
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -697,7 +747,7 @@ export default function ClassSubjectAttendanceTables({
 
           return (
             <ClassAttendanceTable
-              key={classKey(classItem, index)}
+              key={`${date}::${classKey(classItem, index)}`}
               classItem={classItem}
               students={matched}
               date={date}

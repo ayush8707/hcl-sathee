@@ -3,6 +3,7 @@ const User = require("../Models/User");
 const { fail, ok, wrap } = require("../Utils/httpResponse");
 const { filterByUserCentre } = require("../Utils/centreMatch");
 const { checkGeofence, parsePosition } = require("../Utils/kendraLocations");
+const { checkInTimeFor } = require("../Utils/attendanceDates");
 
 const VALID_TYPES = new Set(["arrival", "departure"]);
 
@@ -51,6 +52,11 @@ exports.uploadMitraPhoto = wrap(
       return fail(res, 400, "Photo file is required");
     }
 
+    // A check-in saved on the phone while offline carries when the selfie was
+    // taken; otherwise it is now. Also stops check-ins for other days.
+    const when = checkInTimeFor({ date, capturedAt: req.body.capturedAt || null });
+    if (when.error) return fail(res, 400, when.error);
+
     const dbUser = await User.findById(userId);
     const userCentre = dbUser?.centre || centre || req.user?.centre || null;
 
@@ -76,6 +82,8 @@ exports.uploadMitraPhoto = wrap(
       date,
       type,
       file: req.file,
+      time: when.time,
+      sentAt: when.sentAt || null,
       position: position ? { ...position, distanceM: fence.distanceM } : null,
       dailyAttendancePercentage,
       weeklyAttendancePercentage,
