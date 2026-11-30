@@ -38,6 +38,13 @@ export const sortTableRows = (rows = [], { sortBy = "name", direction = "asc" } 
     if (sortBy === "date") {
       return (getDateValue(left) - getDateValue(right)) * directionValue;
     }
+    if (sortBy === "id") {
+      // Student IDs like RJ-BA-007 / RJ-BA-044, compared as numbers.
+      const leftId = getStringValue(left?.studentId || left?.enrollmentNo);
+      const rightId = getStringValue(right?.studentId || right?.enrollmentNo);
+      if (!leftId !== !rightId) return leftId ? -1 : 1; // students without an ID last
+      return leftId.localeCompare(rightId, undefined, { numeric: true, sensitivity: "base" }) * directionValue;
+    }
 
     const leftName = getNameValue(left).toLocaleLowerCase();
     const rightName = getNameValue(right).toLocaleLowerCase();
