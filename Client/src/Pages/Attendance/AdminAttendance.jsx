@@ -19,6 +19,7 @@ import { fetchStudents } from "../../services/students";
 import api from "../../services/apiClient";
 import { isVishistUser, matchesPortalCentre } from "../../utils/portalMapping";
 import VishistVisitsAdmin from "../../Components/Attendance/VishistVisitsAdmin";
+import LateClassesNote from "../../Components/Attendance/LateClassesNote";
 import {
   downloadAttendanceSvg,
   downloadAttendanceXlsx,
@@ -840,6 +841,9 @@ export default function AdminAttendance({
             {leaveError}
           </div>
         ) : null}
+
+        {/* Admins: classes a SATHEE MITRA marked after the day (allowed up to 2 days). */}
+        {!mitraSelfUpload && !isCustomCentre ? <LateClassesNote portalName={portalName} /> : null}
 
         <TabSelector
           activeTab={activeTab}

@@ -62,6 +62,9 @@ const toApiRecord = (row) => {
     approvedAt: toDate(row.approved_at),
     arrivalLocation: toLocation(row, "arrival"),
     departureLocation: toLocation(row, "departure"),
+    // Set when a selfie saved on the phone offline reached the server later.
+    arrivalSentAt: toDate(row.arrival_sent_at),
+    departureSentAt: toDate(row.departure_sent_at),
     dailyAttendancePercentage: row.daily_attendance_percentage ?? 100,
     weeklyAttendancePercentage: row.weekly_attendance_percentage ?? 100,
     monthlyAttendancePercentage: row.monthly_attendance_percentage ?? 100,
@@ -198,6 +201,8 @@ const upsertCheckIn = async ({
   weeklyAttendancePercentage = null,
   monthlyAttendancePercentage = null,
   position = null,
+  time = new Date(),
+  sentAt = null,
 }) => {
   const supabase = getSupabase();
   const normalizedUserId = Number(userId) || userId;
@@ -226,12 +231,12 @@ const upsertCheckIn = async ({
       ? {
           arrival_photo_url: url,
           arrival_photo_path: storagePath,
-          arrival_time: new Date().toISOString(),
+          arrival_time: time.toISOString(),
         }
       : {
           departure_photo_url: url,
           departure_photo_path: storagePath,
-          departure_time: new Date().toISOString(),
+          departure_time: time.toISOString(),
         };
 
   const payload = {
@@ -260,11 +265,15 @@ const upsertCheckIn = async ({
   const save = (row) =>
     supabase.from(TABLE).upsert(row, { onConflict: "user_id,date" }).select("*").single();
 
-  let { data, error } = await save({ ...payload, ...locationPatch });
-  if (error && position && isMissingColumnError(error)) {
-    // Location columns not added yet: still save the attendance itself.
-    console.warn("mitra_attendances has no location columns yet; run mitra_attendance_location.sql");
-    ({ data, error } = await save(payload));
+  // Always written (null when sent straight away) so a retake clears it.
+  const sentPatch = { [`${type}_sent_at`]: sentAt ? sentAt.toISOString() : null };
+
+  let { data, error } = await save({ ...payload, ...locationPatch, ...sentPatch });
+  if (error && isMissingColumnError(error)) {
+    // Newer columns not added yet: still save the attendance itself.
+    console.warn("mitra_attendances is missing newer columns; run mitra_attendance_location.sql and mitra_attendance_offline.sql");
+    ({ data, error } = await save({ ...payload, ...locationPatch }));
+    if (error && position && isMissingColumnError(error)) ({ data, error } = await save(payload));
   }
   assertNoError(error, "Failed to save attendance record");
   return toApiRecord(data);

@@ -13,6 +13,7 @@ const {
 const { toDateOnly } = require("../Utils/firestoreHelpers");
 const { recomputeSubjectAttendance } = require("../Utils/recomputeSubjectAttendance");
 const { normalizeCourseCode, resolveEnrolledSubjects } = require("../Utils/courseSubjects");
+const { classDateProblem } = require("../Utils/attendanceDates");
 const { uploadToStorage } = require("../config/storage");
 
 const subjectPct = (row) => {
@@ -293,6 +294,11 @@ exports.saveDailySubjectAttendance = wrap(
 
     if (!dateOnly || !subjectName) {
       return fail(res, 400, "date and subject are required");
+    }
+    // A SATHEE MITRA can mark today, or a forgotten class up to 2 days late.
+    if (!isAdminRole(req.user?.role)) {
+      const problem = classDateProblem(dateOnly);
+      if (problem) return fail(res, 400, problem);
     }
 
     let attendanceRecords = records;

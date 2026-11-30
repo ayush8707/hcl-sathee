@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, Loader2, LogIn, LogOut, MapPin, RotateCcw } from "lucide-react";
+import { Camera, CheckCircle2, CloudOff, Loader2, LogIn, LogOut, MapPin, RotateCcw } from "lucide-react";
 import { uploadMitraAttendancePhoto } from "../../services/mitraAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { compressImageForUpload } from "../../utils/compressImage";
 import { getBestPosition, getCurrentPosition } from "../../utils/geolocation";
+import { flushCheckIns, queueCheckIn, queuedCheckIns, startCheckInSync } from "../../utils/offlineCheckIns";
 import SelfieCamera from "./SelfieCamera";
 
 const formatTime = (value) =>
@@ -16,7 +17,9 @@ const formatTime = (value) =>
  *     which low-memory phones answer by closing the installed app), with
  *     the phone's own camera app as a backup;
  *  3. the selfie saves straight away with time and location;
- *  4. if anything fails the photo is kept, so "Try again" doesn't need a new one.
+ *  4. if anything fails the photo is kept, so "Try again" doesn't need a new one;
+ *  5. with no internet the check-in is saved on the phone (with the time the
+ *     selfie was taken) and sent automatically when the network is back.
  */
 export default function MitraCheckIn({ profile, date, record, onSaved }) {
   const fileRef = useRef(null);
@@ -25,8 +28,50 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
+  // Check-ins saved on this phone, waiting for internet: { arrival?, departure? } = time taken.
+  const [queued, setQueued] = useState({});
 
-  const next = !record?.arrivalTime ? "arrival" : !record?.departureTime ? "departure" : null;
+  const arrivalTime = record?.arrivalTime || queued.arrival;
+  const departureTime = record?.departureTime || queued.departure;
+  const next = !arrivalTime ? "arrival" : !departureTime ? "departure" : null;
+  const waiting = Boolean(queued.arrival || queued.departure);
+  // The parent passes a new onSaved each render; keep the latest without
+  // restarting the effect below.
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => {
+    onSavedRef.current = onSaved;
+  }, [onSaved]);
+
+  // Saved check-ins: show them, send them when possible, and follow their fate.
+  useEffect(() => {
+    if (!profile.id) return undefined;
+    let active = true;
+    startCheckInSync();
+    queuedCheckIns(profile.id).then((rows) => {
+      if (!active) return;
+      setQueued(Object.fromEntries(rows.filter((row) => row.date === date).map((row) => [row.type, row.capturedAt])));
+      if (rows.length) flushCheckIns();
+    });
+    const mine = (item) => item.userId === String(profile.id) && item.date === date;
+    const onSent = ({ detail }) => {
+      if (!mine(detail.item)) return;
+      setQueued((prev) => ({ ...prev, [detail.item.type]: undefined }));
+      setDone(`Your saved ${detail.item.type === "arrival" ? "check-in" : "check-out"} has been sent. ✅`);
+      onSavedRef.current?.(detail.record);
+    };
+    const onFailed = ({ detail }) => {
+      if (!mine(detail.item)) return;
+      setQueued((prev) => ({ ...prev, [detail.item.type]: undefined }));
+      setError(`Your saved ${detail.item.type === "arrival" ? "check-in" : "check-out"} was not accepted: ${detail.message}`);
+    };
+    window.addEventListener("sathee-checkin-sent", onSent);
+    window.addEventListener("sathee-checkin-failed", onFailed);
+    return () => {
+      active = false;
+      window.removeEventListener("sathee-checkin-sent", onSent);
+      window.removeEventListener("sathee-checkin-failed", onFailed);
+    };
+  }, [profile.id, date]);
   const isArrival = next === "arrival";
 
   // Ask for location as soon as the page opens, so the "Allow location?"
@@ -42,9 +87,10 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
     setDone("");
     try {
       setStep("locating");
-      const located = await getBestPosition();
+      const located = await getBestPosition(); // GPS works without internet
       setStep("saving");
       const file = await compressImageForUpload(item.file);
+      item.ready = { file, position: located.position || null };
       const saved = await uploadMitraAttendancePhoto({
         userId: profile.id,
         name: profile.name,
@@ -55,6 +101,7 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
         type: item.type,
         file,
         position: located.position || null,
+        capturedAt: item.capturedAt,
       });
       setPending(null);
       setDone(
@@ -65,6 +112,30 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
       onSaved?.(saved);
     } catch (err) {
       const status = err?.response?.status;
+      // No answer at all: no internet. Keep it on the phone and send later.
+      if (!err?.response && item.ready) {
+        try {
+          await queueCheckIn({
+            userId: profile.id,
+            date,
+            type: item.type,
+            file: item.ready.file,
+            position: item.ready.position,
+            capturedAt: item.capturedAt,
+            profile: { name: profile.name, email: profile.email, centre: profile.centre },
+          });
+          setQueued((prev) => ({ ...prev, [item.type]: item.capturedAt }));
+          setPending(null);
+          setDone(
+            `No internet right now, so your ${item.type === "arrival" ? "check-in" : "check-out"} at ${formatTime(
+              item.capturedAt
+            )} is saved on this phone. It will be sent automatically when the internet is back. You don't need to do anything.`
+          );
+          return;
+        } catch {
+          // Can't store on this phone: fall through to Try again.
+        }
+      }
       setError(
         status === 400 || status === 403
           ? getApiErrorMessage(err, "Check-in was not accepted.")
@@ -79,7 +150,7 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
 
   const takePhoto = (file) => {
     if (!file || !next) return;
-    const item = { type: next, file, url: URL.createObjectURL(file) };
+    const item = { type: next, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() };
     setPending(item);
     send(item);
   };
@@ -106,11 +177,17 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
         <div>
           <p className="text-lg font-bold text-emerald-900">You&apos;re done for today</p>
           <p className="text-sm text-emerald-800">
-            In {formatTime(record.arrivalTime)} · Out {formatTime(record.departureTime)}
+            In {formatTime(arrivalTime)} · Out {formatTime(departureTime)}
           </p>
           <p className="mt-0.5 text-sm font-medium text-emerald-800">
-            {record.approved ? "✅ Approved by admin" : "⏳ Waiting for admin approval"}
+            {waiting
+              ? "📱 Saved on this phone, will be sent when the internet is back"
+              : record?.approved
+                ? "✅ Approved by admin"
+                : "⏳ Waiting for admin approval"}
           </p>
+          {done ? <p className="mt-1 text-sm text-emerald-800">{done}</p> : null}
+          {error ? <p className="mt-1 text-sm text-red-700">{error}</p> : null}
         </div>
       </div>
     );
@@ -134,11 +211,18 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
         {isArrival ? "Step 1 of 2" : "Step 2 of 2"}
       </p>
       <h3 className="mt-1 text-xl font-bold text-slate-900">
-        {isArrival ? "Arrived at the Kendra?" : `Checked in at ${formatTime(record?.arrivalTime)}. Leaving?`}
+        {isArrival ? "Arrived at the Kendra?" : `Checked in at ${formatTime(arrivalTime)}. Leaving?`}
       </h3>
       <p className="mt-1 text-sm text-slate-600">
         Tap the button and take a selfie. Time and location are saved automatically.
       </p>
+
+      {queued.arrival && !record?.arrivalTime ? (
+        <p className="mx-auto mt-3 inline-flex max-w-md items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+          <CloudOff size={16} className="shrink-0" /> Your check-in is saved on this phone and will be sent when the
+          internet is back.
+        </p>
+      ) : null}
 
       {pending ? (
         <img

@@ -32,6 +32,7 @@ export const uploadMitraAttendancePhoto = async ({
   type,
   file,
   position = null,
+  capturedAt = null,
 }) => {
   const formData = new FormData();
   formData.append("photo", file);
@@ -42,6 +43,9 @@ export const uploadMitraAttendancePhoto = async ({
   if (centreId) formData.append("centreId", centreId);
   formData.append("date", date);
   formData.append("type", type);
+  // When the selfie was taken; the server uses it (within limits) so a
+  // check-in sent later from an offline phone keeps its real time.
+  if (capturedAt) formData.append("capturedAt", capturedAt);
   if (position) {
     formData.append("latitude", String(position.latitude));
     formData.append("longitude", String(position.longitude));
