@@ -1,7 +1,6 @@
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
 require("dotenv").config();
 
 const { initSupabase } = require("./config/supabase");
@@ -27,27 +26,9 @@ const app = express();
 // req.ip (and therefore the rate limiters) sees the real client address.
 app.set("trust proxy", 1);
 
-const apiRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: (req, res) => {
-    const { fail } = require("./Utils/httpResponse");
-    return fail(res, 429, "Too many requests, please try again later");
-  },
-});
-
-const mutationRateLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: (req, res) => {
-    const { fail } = require("./Utils/httpResponse");
-    return fail(res, 429, "Too many requests, please try again later");
-  },
-});
+// Limits count per logged-in user (see Middleware/rateLimits.js), not per
+// internet address, which many phones at a Kendra share.
+const { apiRateLimiter, mutationRateLimiter } = require("./Middleware/rateLimits");
 
 app.use(helmet());
 app.use(
