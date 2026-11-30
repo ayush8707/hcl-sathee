@@ -28,7 +28,7 @@ const COLUMNS = [
   { key: "firstName", label: "First Name", aliases: ["firstname", "first", "given name"] },
   { key: "lastName", label: "Last Name", aliases: ["lastname", "last", "surname", "family name"] },
   { key: "gender", label: "Gender", required: true, aliases: ["sex"] },
-  { key: "email", label: "Email", required: true, aliases: ["email address", "e mail", "mail", "email id"] },
+  { key: "email", label: "Email", aliases: ["email address", "e mail", "mail", "email id"] },
   { key: "phone", label: "Phone", required: true, aliases: ["phone number", "phone no", "mobile", "mobile number", "mobile no", "mob", "mob no", "contact", "contact number", "contact no", "cell", "cell number", "whatsapp", "whatsapp number", "primary contact"] },
   { key: "course", label: "Course", required: true, aliases: ["course enrolled", "exam", "batch"] },
   { key: "category", label: "Category", aliases: ["caste", "category caste", "category (caste)"] },
@@ -133,8 +133,7 @@ const toPayload = (row, defaultCentre) => {
 const previewIssue = (payload) => {
   if (!`${payload.name}`.trim()) return "Name is required";
   if (!GENDERS.includes(payload.gender.toLowerCase())) return "Gender must be Male, Female or Other";
-  if (!payload.email) return "Email is required";
-  if (!EMAIL_RE.test(payload.email)) return "Email looks invalid";
+  if (payload.email && !EMAIL_RE.test(payload.email)) return "Email looks invalid (or leave it blank)";
   if (payload.phone.length !== 10) return "Phone must be exactly 10 digits";
   const course = normalizeCourseCode(payload.course);
   if (!course || !getCourseSubjectConfig(course)) return "Unknown course code";
