@@ -11,7 +11,7 @@ stub("config/supabase", {
   assertNoError: () => {},
   selectAllRows: async () => [],
 });
-stub("Models/Student", { findByEmail: async () => null, create: async (s) => (saved.push(s), { id: saved.length, ...s }) });
+stub("Models/Student", { findByEmail: async () => null, findByPhone: async () => [], create: async (s) => (saved.push(s), { id: saved.length, ...s }) });
 stub("Models/SubjectPerformance", { create: async (r) => r });
 stub("Models/SubjectAttendance", { create: async (r) => r });
 const { addStudent } = require("../src/Controllers/StudentController");

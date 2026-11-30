@@ -104,6 +104,13 @@ const findByEmail = async (email) => {
   return toApiStudent(data);
 };
 
+/** Every student with this phone number (siblings may share one). */
+const findByPhone = async (phone) => {
+  const { data, error } = await getSupabase().from(TABLE).select("*").eq("phone", phone);
+  assertNoError(error, "Failed to find students by phone");
+  return (data || []).map(toApiStudent);
+};
+
 const create = async (data) => {
   const payload = {
     student_id: data.studentId,
@@ -171,6 +178,7 @@ module.exports = {
   findById,
   findByIds,
   findByEmail,
+  findByPhone,
   create,
   update,
   destroy,

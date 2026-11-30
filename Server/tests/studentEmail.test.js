@@ -7,6 +7,7 @@ const stub = (rel, exports) => {
 const saved = [];
 stub("Models/Student", {
   findByEmail: async (e) => (e === "taken@x.in" ? { id: 99 } : null),
+  findByPhone: async () => [], // duplicates are tested in studentDuplicate.test.js
   create: async (s) => (saved.push(s), { id: saved.length, ...s }),
 });
 stub("Models/SubjectPerformance", { create: async (r) => r });
