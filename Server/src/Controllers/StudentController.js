@@ -3,7 +3,7 @@ const SubjectPerformance = require("../Models/SubjectPerformance");
 const SubjectAttendance = require("../Models/SubjectAttendance");
 const TestSubjectMark = require("../Models/TestSubjectMark");
 const { fail, ok, wrap } = require("../Utils/httpResponse");
-const { filterByUserCentre } = require("../Utils/centreMatch");
+const { filterByUserCentre, getCanonicalCentreKey } = require("../Utils/centreMatch");
 const {
   normalizeCourseCode,
   resolveEnrolledSubjects,
@@ -248,6 +248,25 @@ const createStudentRecord = async (body = {}) => {
   );
   if (!resolved.ok) {
     return { ok: false, status: 400, message: resolved.message };
+  }
+
+  // The same person added twice (e.g. one Excel sheet imported twice): same
+  // name and phone at the same Kendra. Siblings sharing a phone have
+  // different names, so they are still added.
+  const sameName = (a, b) =>
+    String(a || "").trim().toLowerCase().replace(/\s+/g, " ") ===
+    String(b || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const alreadyAdded = (await Student.findByPhone(normalizedPhone)).find(
+    (s) => sameName(s.name, name) && getCanonicalCentreKey(s.centre) === getCanonicalCentreKey(centre)
+  );
+  if (alreadyAdded) {
+    return {
+      ok: false,
+      status: 409,
+      message: `${String(name).trim()} is already added at this Kendra${
+        alreadyAdded.studentId ? ` (Student ID ${alreadyAdded.studentId})` : ""
+      }, so they were not added again.`,
+    };
   }
 
   if (normalizedEmail && (await Student.findByEmail(normalizedEmail))) {
