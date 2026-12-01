@@ -263,7 +263,7 @@ const uploadClassPhoto = async (file, date, subject, time) => {
   const originalName = String(file.originalname || "photo").trim();
   const ext = path.extname(originalName).toLowerCase() || ".jpg";
   const safeExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".jpg";
-  const storagePath = `class-attendance/${date}/${subject.replace(/[^a-zA-Z0-9]+/g, "-")}/${time || "notime"}-${Date.now()}${safeExt}`;
+  const storagePath = `class-attendance/${date}/${subject.replace(/[^a-zA-Z0-9]+/g, "-")}/${String(time || "notime").replace(/[^a-zA-Z0-9]+/g, "-")}-${Date.now()}${safeExt}`;
 
   const uploadResult = await uploadToStorage(storagePath, file.buffer, {
     contentType: file.mimetype || "image/jpeg",
