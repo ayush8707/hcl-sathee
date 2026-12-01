@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Clock, CalendarDays, ChevronDown } from "lucide-react";
 import { loadTimetableForPortal } from "../../services/timetables";
 import { getApiErrorMessage } from "../../utils/apiRequest";
-import { getTodaysClasses } from "../../utils/todayClasses";
+import { getClassesForDate } from "../../utils/todayClasses";
 
 const formatTodayLabel = (date = new Date()) =>
   date.toLocaleDateString("en-IN", {
@@ -54,10 +54,11 @@ export default function TodaysClassesCard({ portalName = "", isCustomCentre = fa
     };
   }, [portalName, isCustomCentre]);
 
-  const { day, classes, unsupported } = useMemo(
-    () => getTodaysClasses(timetable),
-    [timetable]
-  );
+  const { day, classes, unsupported } = useMemo(() => {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return getClassesForDate(timetable, today);
+  }, [timetable]);
 
   const coursesToday = useMemo(() => {
     const seen = new Set();
@@ -150,7 +151,7 @@ export default function TodaysClassesCard({ portalName = "", isCustomCentre = fa
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {item.course
-                        ? `Course: ${item.course}`
+                        ? `Course: ${item.course}${item.teacher ? ` · ${item.teacher}` : item.online ? " · Online" : ""}`
                         : "Course not specified — use e.g. “Mathematics - RRB” or “RRB - Mathematics”"}
                     </p>
                   </div>

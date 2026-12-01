@@ -139,7 +139,10 @@ export default function VishistVisitsAdmin({ portalName, canApprove = false }) {
             <tbody className="divide-y divide-slate-100">
               {shown.map((r) => (
                 <tr key={r.id}>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">{niceDate(r.date)}</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
+                    {niceDate(r.date)}
+                    {r.timeSlot ? <span className="block text-xs text-slate-500">{r.timeSlot}</span> : null}
+                  </td>
                   <td className="px-3 py-2.5 font-medium text-slate-900">{r.vishistName}</td>
                   <td className="px-3 py-2.5 text-slate-600">
                     {[r.subject, r.topicTaught].filter(Boolean).join(" · ") || "—"}

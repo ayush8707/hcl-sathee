@@ -1,4 +1,6 @@
 import { WEEKDAYS } from "./availableDays";
+import { getCourseSubjectConfig } from "./courseSubjects";
+import { findWeek } from "./monthlyTimetable";
 
 const COURSE_HINTS = [
   "JEE",
@@ -61,11 +63,73 @@ export const weekdayNameFromDate = (date = new Date()) => {
   return names[date.getDay()] || "Monday";
 };
 
+const HOLIDAY = /^(holiday|christmas|diwali|holi|eid|dussehra|durga puja|chhath|republic day|independence day)\b/i;
+
+// Short subject names used in timetables -> the course subject names students have.
+const SUBJECT_ALIASES = [
+  [/quant|math/i, ["Quantitative Aptitude", "Mathematics", "Quantitative Techniques"]],
+  [/reason/i, ["Reasoning Ability", "General Intelligence & Reasoning", "Logical Reasoning"]],
+  [/\bgk\b|current affairs|general awareness|general knowledge/i, ["General Awareness", "Current Affairs & General Knowledge", "Current Affairs"]],
+  [/english/i, ["English Language"]],
+  [/science/i, ["General Science"]],
+  [/computer/i, ["Computer Knowledge", "Computer Science"]],
+];
+const COURSE_CODES = ["SSC", "RRB", "IBPS", "JEE", "NEET", "CLAT", "ICAR", "CUET"];
+
+const courseSubjects = (course) => {
+  const config = getCourseSubjectConfig(course);
+  return config ? [...config.compulsory, ...config.choice] : [];
+};
+const titleCase = (value) => value.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+
+/**
+ * Cells like "Quant/Maths / (SSC+RRB) SHYAM SIR", "Biology (JEE+ NEET) KOMAL
+ * MAAM" or "English / (SSC-only) ONLINE": subject, the courses in brackets,
+ * then the teacher (or ONLINE). The class's course is the first listed
+ * course that has the subject (Biology -> NEET, Gen. Science -> RRB), and
+ * the subject gets that course's own name (Quant/Maths -> Quantitative
+ * Aptitude). Returns null for other cell styles.
+ */
+const parseScheduleCell = (text) => {
+  const m = text.match(/^(.*?)[\s/]*\(([^)]*)\)\s*(.*)$/);
+  if (!m) return null;
+  const courses = COURSE_CODES.filter((c) => new RegExp(`\\b${c}\\b`, "i").test(m[2]));
+  if (!courses.length) return null;
+  const subjectText = m[1].replace(/[\s/]+$/, "").trim();
+  if (!subjectText) return null;
+
+  const aliases = SUBJECT_ALIASES.find(([re]) => re.test(subjectText))?.[1] || [subjectText];
+  let course = courses[0];
+  let subject = subjectText;
+  for (const c of courses) {
+    const known = courseSubjects(c);
+    const hit = aliases.find((a) => known.some((k) => k.toLowerCase() === a.toLowerCase()));
+    if (hit) {
+      course = c;
+      subject = known.find((k) => k.toLowerCase() === hit.toLowerCase());
+      break;
+    }
+  }
+  const after = m[3].trim();
+  const online = /^online\b/i.test(after);
+  return {
+    course,
+    subject,
+    teacher: !online && after ? titleCase(after) : null,
+    online,
+    label: text,
+    isBreak: false,
+  };
+};
+
 export const parseClassLabel = (raw = "") => {
   const text = String(raw || "").trim().replace(/\s+/g, " ");
-  if (!text || isBreakLabel(text)) {
+  if (!text || isBreakLabel(text) || HOLIDAY.test(text)) {
     return { course: null, subject: null, label: text, isBreak: true };
   }
+
+  const scheduled = parseScheduleCell(text);
+  if (scheduled) return scheduled;
 
   const paren = text.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
   if (paren) {
@@ -132,6 +196,8 @@ export const getClassesForDay = (timetable, dayName) => {
       course: parsed.course,
       subject: parsed.subject,
       label: parsed.label,
+      teacher: parsed.teacher || null,
+      online: Boolean(parsed.online),
     });
   }
 
@@ -140,3 +206,19 @@ export const getClassesForDay = (timetable, dayName) => {
 
 export const getTodaysClasses = (timetable, date = new Date()) =>
   getClassesForDay(timetable, weekdayNameFromDate(date));
+
+/**
+ * Classes on a date ("YYYY-MM-DD"). A month timetable with dated weeks uses
+ * that exact week (outOfRange when the date isn't in it); a plain weekly
+ * timetable uses the weekday.
+ */
+export const getClassesForDate = (timetable, date) => {
+  const weekday = weekdayNameFromDate(new Date(`${date}T00:00:00`));
+  if (!timetable?.weeks?.length) return getClassesForDay(timetable, weekday);
+  const found = findWeek(timetable, date);
+  if (!found) return { day: weekday, classes: [], unsupported: false, outOfRange: true };
+  return getClassesForDay(
+    { kind: "grid", days: [weekday], slots: found.week.slots.map((s) => ({ time: s.time, cells: [s.cells[found.index]] })) },
+    weekday
+  );
+};

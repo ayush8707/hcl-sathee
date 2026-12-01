@@ -6,10 +6,21 @@ import {
   saveDailySubjectAttendance,
 } from "../../services/dailySubjectAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
-import { getClassesForDay, weekdayNameFromDate } from "../../utils/todayClasses";
+import { getClassesForDate, weekdayNameFromDate } from "../../utils/todayClasses";
 import { classSubjectFor } from "../../utils/combinedBatches";
 import { loadScheduleForPortal } from "../../services/schedules";
 import { suggestTopic } from "../../utils/scheduleTopics";
+import { fetchVishistAttendance } from "../../services/vishistAttendance";
+import ClassTeacherCheck from "./ClassTeacherCheck";
+
+// "SHYAM SIR" / "Shyam Sir" -> "shyam", to find a teacher's saved answer.
+const teacherKey = (name = "") =>
+  String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !["sir", "maam", "mam", "madam", "mr", "mrs", "ms", "dr", "ji"].includes(w))
+    .join(" ");
 
 const toInputDate = (date = new Date()) => {
   const year = date.getFullYear();
@@ -80,6 +91,8 @@ function ClassAttendanceTable({
   date,
   centre,
   suggestedTopic = "",
+  teacherRecord = null,
+  onTeacherSaved,
   index,
 }) {
   const [statusById, setStatusById] = useState({});
@@ -305,6 +318,18 @@ function ClassAttendanceTable({
           {error}
         </div>
       ) : null}
+      {classItem.teacher ? (
+        <ClassTeacherCheck
+          teacher={classItem.teacher}
+          time={classItem.time}
+          subject={classItem.subject}
+          date={date}
+          centre={centre}
+          record={teacherRecord}
+          onSaved={onTeacherSaved}
+        />
+      ) : null}
+
       <div className="mx-5 mt-4 grid gap-1.5">
         <label htmlFor={`topic-${index}`} className="text-sm font-semibold text-slate-700">
           Topic taught
@@ -483,6 +508,8 @@ export default function ClassSubjectAttendanceTables({
   const [timetable, setTimetable] = useState(null);
   const [selectedSubject, setSelectedSubject] = useState("");
   const [scheduleRows, setScheduleRows] = useState([]);
+  // Visiting teachers already marked for the chosen day (per class).
+  const [teacherVisits, setTeacherVisits] = useState([]);
   const [selectedTime, setSelectedTime] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("");
   const [appliedSubject, setAppliedSubject] = useState("");
@@ -558,6 +585,17 @@ export default function ClassSubjectAttendanceTables({
   }, [portalName, isCustomCentre]);
 
   useEffect(() => {
+    if (isCustomCentre) return undefined;
+    let active = true;
+    fetchVishistAttendance(date, portalName)
+      .then((rows) => active && setTeacherVisits(rows.filter((r) => r.timeSlot)))
+      .catch(() => active && setTeacherVisits([]));
+    return () => {
+      active = false;
+    };
+  }, [date, portalName, isCustomCentre]);
+
+  useEffect(() => {
     setSelectedSubject("");
     setSelectedTime("");
     setSelectedCourse("");
@@ -566,9 +604,10 @@ export default function ClassSubjectAttendanceTables({
     setAppliedCourse("");
   }, [timetable]);
 
-  const { day, classes, unsupported } = useMemo(
-    () => getClassesForDay(timetable, selectedDay.weekday),
-    [timetable, selectedDay.weekday]
+  // A month timetable uses that date's own week; a weekly one the weekday.
+  const { classes, unsupported, outOfRange } = useMemo(
+    () => getClassesForDate(timetable, selectedDay.date),
+    [timetable, selectedDay.date]
   );
 
   const subjectOptions = useMemo(
@@ -673,7 +712,9 @@ export default function ClassSubjectAttendanceTables({
 
       {!classes.length ? (
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">
-          No classes on the timetable for {selectedDay.long}.
+          {outOfRange
+            ? `The uploaded timetable doesn't cover ${selectedDay.long}. Ask your admin to upload this month's timetable.`
+            : `No classes on the timetable for ${selectedDay.long}.`}
         </p>
       ) : null}
 
@@ -780,6 +821,18 @@ export default function ClassSubjectAttendanceTables({
               date={date}
               centre={centre}
               suggestedTopic={suggestTopic(scheduleRows, classItem.subject, date)}
+              teacherRecord={
+                classItem.teacher
+                  ? teacherVisits.find(
+                      (v) =>
+                        String(v.timeSlot) === String(classItem.time) &&
+                        teacherKey(v.teacherName || v.vishistName) === teacherKey(classItem.teacher)
+                    ) || null
+                  : null
+              }
+              onTeacherSaved={(record) =>
+                setTeacherVisits((prev) => [...prev.filter((v) => v.id !== record.id), record])
+              }
               index={index}
             />
           );

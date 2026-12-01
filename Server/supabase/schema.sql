@@ -217,12 +217,14 @@ alter table mitra_attendances add column if not exists departure_distance_m inte
 create table if not exists vishist_attendances (
   id                bigint generated always as identity primary key,
   firestore_id      text unique,
-  vishist_user_id   bigint not null,
+  vishist_user_id   bigint,          -- null for a timetable teacher not added as a Vishist
   vishist_name      text,
   vishist_email     text,
   centre            text,
   subject           text,
   topic_taught      text,
+  time_slot         text,            -- set for a teacher marked per class
+  teacher_name      text,            -- the name as written in the timetable
   photo_url         text,
   photo_path        text,
   marked_by_user_id bigint,
@@ -234,6 +236,10 @@ create table if not exists vishist_attendances (
   created_at        timestamptz not null default now()
 );
 create index if not exists idx_vishist_attendance_date on vishist_attendances (date);
+-- Added later (class_teachers.sql); safe to re-run on an existing database.
+alter table vishist_attendances alter column vishist_user_id drop not null;
+alter table vishist_attendances add column if not exists time_slot    text;
+alter table vishist_attendances add column if not exists teacher_name text;
 
 -- ---------------------------------------------------------------- announcements
 create table if not exists announcements (
@@ -324,6 +330,7 @@ create table if not exists timetables (
   title         text,
   days          jsonb,
   slots         jsonb,
+  weeks         jsonb,          -- month timetable: each week's dates and classes
   data_url      text,
   storage_path  text,
   updated_at    timestamptz not null default now(),

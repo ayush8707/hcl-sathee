@@ -62,6 +62,7 @@ exports.saveTimetable = wrap(
       title: req.body?.title || null,
       days: req.body?.days || null,
       slots: req.body?.slots || null,
+      weeks: Array.isArray(req.body?.weeks) ? req.body.weeks : null,
       dataUrl: req.body?.dataUrl || null,
       updatedBy: req.user?.id || req.user?.email || null,
     });

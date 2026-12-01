@@ -5,6 +5,7 @@ const { authenticate, requireAdmin, requireAdminOrMitra } = require("../Middlewa
 const {
   getVishistAttendance,
   getDueVisits,
+  markClassTeacher,
   markVishistAttendance,
   approveVishistAttendance,
 } = require("../Controllers/VishistAttendanceController");
@@ -23,6 +24,8 @@ const upload = multer({
 
 router.get("/", authenticate, requireAdminOrMitra, getVishistAttendance);
 router.get("/due", authenticate, requireAdminOrMitra, getDueVisits);
+// A visiting teacher named in the timetable, marked per class.
+router.post("/class", authenticate, requireAdminOrMitra, markClassTeacher);
 router.post("/", authenticate, requireAdminOrMitra, uploadConcurrencyLimiter, upload.single("photo"), markVishistAttendance);
 // Only admins approve, so nobody approves a visit they recorded themselves.
 router.patch("/:id/approve", authenticate, requireAdmin, approveVishistAttendance);

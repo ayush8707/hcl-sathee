@@ -122,6 +122,7 @@ export const saveTimetable = async (portalName, payload) => {
       title: payload.title || null,
       days: payload.days || null,
       slots: payload.slots || null,
+      weeks: payload.weeks || null, // month timetable: each week's dates and classes
       dataUrl: payload.dataUrl || null,
     },
     requestConfig

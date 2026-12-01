@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardCheck } from "lucide-react";
 import { loadTimetableForPortal } from "../../services/timetables";
 import { fetchDailySubjectAttendance } from "../../services/dailySubjectAttendance";
-import { getTodaysClasses } from "../../utils/todayClasses";
+import { getClassesForDate } from "../../utils/todayClasses";
 import { classSubjectFor } from "../../utils/combinedBatches";
 import { getCentreValueFromPortal } from "../../utils/portalMapping";
 
@@ -24,7 +24,7 @@ export function UnmarkedClassesCard({ portalName, students = [], loadingStudents
     (async () => {
       try {
         const { timetable } = await loadTimetableForPortal(portalName, { canMigrate: false });
-        const { classes } = getTodaysClasses(timetable);
+        const { classes } = getClassesForDate(timetable, todayIso());
         // Only classes that have students (same rule as the marking screen).
         const withStudents = classes
           .map((classItem) => ({
