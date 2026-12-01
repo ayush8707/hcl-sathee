@@ -25,7 +25,11 @@ export default function VishistVisitFields({ value, onChange }) {
         />
       </div>
       <div>
-        <p className="mb-2 text-sm font-medium text-slate-700">Visit day(s)</p>
+        <p className="mb-1 text-sm font-medium text-slate-700">Visit day(s)</p>
+        <p className="mb-2 text-xs text-slate-500">
+          Days change every week? Leave these empty: the Kendra&apos;s timetable says when they teach, and the
+          SATHEE MITRA is asked inside that class.
+        </p>
         <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
           {WEEKDAYS.map((day) => {
             const checked = value.availableDays.includes(day);

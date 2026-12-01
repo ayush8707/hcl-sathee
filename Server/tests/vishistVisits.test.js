@@ -85,3 +85,7 @@ assert.deepStrictEqual(
   ["Swagata Jan", "Mohini Choudhary", "No time"]
 );
 console.log("vishist visit time tests passed");
+
+// A teacher with no fixed days (days come from the timetable) never gets the weekly card.
+assert.deepStrictEqual(dueVisits({ vishists: [{ id: 20, name: "Kiran", availableDays: [] }], records: [], now }), []);
+console.log("vishist no-fixed-days test passed");
