@@ -174,9 +174,8 @@ const createUserRecord = async ({ name, email, phone, role, centre, availableDay
     return { ok: false, status: 400, message: "Invalid centre selected" };
   }
   const vishist = isSatheeVishistRole(role);
-  if (vishist && !normalizedDays.length) {
-    return { ok: false, status: 400, message: "Choose the day(s) this SATHEE Vishist visits" };
-  }
+  // No days is fine: a teacher whose days change each week is marked from
+  // the timetable's class card instead.
   const normalizedVisitTime = vishist ? normalizeVisitTime(visitTime) : "";
   if (normalizedVisitTime === null) {
     return { ok: false, status: 400, message: "Visit time should be like 4:45 PM – 5:45 PM (end after start)" };
@@ -468,9 +467,6 @@ exports.updateUser = wrap(
     }
     if (availableDays != null) {
       patch.availableDays = User.normalizeAvailableDays(availableDays);
-      if (isSatheeVishistRole(existing.role) && !patch.availableDays.length) {
-        return fail(res, 400, "Choose the day(s) this SATHEE Vishist visits");
-      }
     }
     if (subject !== undefined && isSatheeVishistRole(existing.role)) {
       patch.subject = String(subject ?? "").trim();

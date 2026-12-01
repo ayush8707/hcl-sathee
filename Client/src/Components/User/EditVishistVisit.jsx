@@ -17,10 +17,6 @@ export default function EditVishistVisit({ user, onClose, onSave }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.availableDays.length) {
-      setError("Choose the day(s) this SATHEE Vishist visits");
-      return;
-    }
     const visitTime = joinVisitTime(form.from, form.to);
     if (visitTime.error) {
       setError(visitTime.error);
@@ -40,8 +36,8 @@ export default function EditVishistVisit({ user, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="edit-vishist-title" className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b bg-slate-50 px-6 py-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="edit-vishist-title" className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex shrink-0 items-center justify-between border-b bg-slate-50 px-6 py-4">
           <h2 id="edit-vishist-title" className="text-lg font-semibold text-slate-900">
             {user.name}&apos;s visits
           </h2>
@@ -49,10 +45,12 @@ export default function EditVishistVisit({ user, onClose, onSave }) {
             <X size={20} />
           </button>
         </div>
-        <form onSubmit={submit} className="space-y-4 p-6 text-black">
-          <VishistVisitFields value={form} onChange={setForm} />
-          {error ? <p className="rounded-xl bg-red-50 px-4 py-2 text-xs text-red-600">{error}</p> : null}
-          <div className="flex gap-3 border-t pt-4">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col text-black">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
+            <VishistVisitFields value={form} onChange={setForm} />
+            {error ? <p className="rounded-xl bg-red-50 px-4 py-2 text-xs text-red-600">{error}</p> : null}
+          </div>
+          <div className="flex shrink-0 gap-3 border-t px-6 py-4">
             <button
               type="button"
               onClick={onClose}

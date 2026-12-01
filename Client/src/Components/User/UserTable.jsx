@@ -34,7 +34,7 @@ function StatusTag({ user }) {
     return (
       <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-200">
         <CalendarDays size={12} />
-        {days ? `Visits ${days}${time ? ` · ${time}` : ""}` : "No login"}
+        {days ? `Visits ${days}${time ? ` · ${time}` : ""}` : "Days as per timetable"}
       </span>
     );
   }

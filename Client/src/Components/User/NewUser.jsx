@@ -43,10 +43,6 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
       return;
     }
 
-    if (isVishist && !form.availableDays.length) {
-      setError("Choose the day(s) this SATHEE Vishist visits");
-      return;
-    }
     const visitTime = joinVisitTime(form.from, form.to);
     if (isVishist && visitTime.error) {
       setError(visitTime.error);
@@ -76,9 +72,9 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg mx-4 overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b bg-slate-50">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]">
+        <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b bg-slate-50">
           <h2 className="text-lg font-semibold text-slate-900">Add New User</h2>
           <button
             onClick={onClose}
@@ -88,7 +84,9 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        {/* The fields scroll; Cancel and Add User always stay in view. */}
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-6">
           <div className="space-y-5 text-black">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -175,8 +173,9 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
               {error}
             </p>
           )}
+          </div>
 
-          <div className="flex gap-3 pt-4 border-t">
+          <div className="flex shrink-0 gap-3 border-t bg-white px-6 py-4">
             <button
               type="button"
               onClick={onClose}

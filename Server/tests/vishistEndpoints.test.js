@@ -69,14 +69,9 @@ const mitra = { id: 1, role: "SATHEE MITRA", centre: "HCL RAJASTHAN" };
 const today = require("../src/Utils/vishistVisits").indiaDate();
 
 (async () => {
-  // Adding a Vishist: needs visit days, sends no invite email.
+  // Adding a Vishist sends no invite email. Visit days are optional (a
+  // teacher whose days change each week is marked from the timetable).
   let r = await call(UserController.addUser, {
-    user: admin,
-    body: { name: "New V", email: "newv@x.in", phone: "9876543210", role: "SATHEE VISHIST", centre: "HCL RAJASTHAN", subject: "Maths" },
-  });
-  assert.strictEqual(r.status, 400);
-  assert.match(r.body.message, /day\(s\)/);
-  r = await call(UserController.addUser, {
     user: admin,
     body: { name: "New V", email: "newv@x.in", phone: "9876543210", role: "SATHEE VISHIST", centre: "HCL RAJASTHAN", subject: "Maths", availableDays: ["Saturday"] },
   });
