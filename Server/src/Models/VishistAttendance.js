@@ -31,6 +31,9 @@ const toApiRecord = (row) => {
     status: row.status || "pending",
     approvedByUserId: row.approved_by_user_id ?? null,
     approvedAt: toDate(row.approved_at),
+    // Set for a teacher marked per class from the timetable.
+    timeSlot: row.time_slot ?? null,
+    teacherName: row.teacher_name ?? null,
   };
 };
 
@@ -160,6 +163,55 @@ const findByDateRange = async (fromDate, toDateArg, centre = null, status = null
   return rows;
 };
 
+const { getCanonicalCentreKey } = require("../Utils/centreMatch");
+const { teacherKey } = require("../Utils/teacherNames");
+
+/**
+ * A visiting teacher marked for one class (date + time slot) from the class
+ * card. One answer per teacher per class. `vishist` is the matched SATHEE
+ * Vishist user, if any.
+ */
+const createClassVisit = async ({ teacherName, vishist, centre, subject, date, timeSlot, came, markedByUserId, markedByName }) => {
+  const sameDay = (await findByDate(date, centre)).filter((r) => r.timeSlot);
+  const duplicate = sameDay.find(
+    (r) =>
+      String(r.timeSlot) === String(timeSlot) &&
+      getCanonicalCentreKey(r.centre) === getCanonicalCentreKey(centre) &&
+      teacherKey(r.teacherName || r.vishistName) === teacherKey(teacherName)
+  );
+  if (duplicate) {
+    const err = new Error("This teacher has already been marked for this class");
+    err.status = 409;
+    err.record = duplicate;
+    throw err;
+  }
+
+  const payload = {
+    vishist_user_id: vishist ? Number(vishist.id) || vishist.id : null,
+    vishist_name: vishist?.name || teacherName,
+    vishist_email: vishist?.email || null,
+    teacher_name: teacherName,
+    time_slot: timeSlot,
+    centre: centre || null,
+    subject: subject || null,
+    topic_taught: null,
+    marked_by_user_id: markedByUserId ?? null,
+    marked_by_name: markedByName || null,
+    date,
+    status: came ? "pending" : "absent",
+  };
+  const { data, error } = await getSupabase().from(TABLE).insert(payload).select("*").single();
+  if (error && /time_slot|teacher_name|vishist_user_id/i.test(error.message || "")) {
+    const err = new Error(
+      "Teacher attendance needs a one-time database update: run Server/supabase/class_teachers.sql in Supabase."
+    );
+    err.status = 400;
+    throw err;
+  }
+  assertNoError(error, "Failed to save teacher attendance");
+  return toApiRecord(data);
+};
+
 /** Records for these Vishists from `fromDate` on (for working out due visits). */
 const findForVishists = async (vishistIds, fromDate) => {
   if (!vishistIds.length) return [];
@@ -175,4 +227,4 @@ const findForVishists = async (vishistIds, fromDate) => {
   return rows.map(toApiRecord);
 };
 
-module.exports = { create, findByDate, findByDateRange, findForVishists, approve };
+module.exports = { create, createClassVisit, findByDate, findByDateRange, findForVishists, approve };

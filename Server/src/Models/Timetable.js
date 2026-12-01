@@ -17,6 +17,8 @@ const toApi = (row) => {
     title: row.title ?? null,
     days: Array.isArray(row.days) ? row.days : null,
     slots: Array.isArray(row.slots) ? row.slots : null,
+    // A month timetable: [{ label, dates: ["YYYY-MM-DD", …], slots }].
+    weeks: Array.isArray(row.weeks) ? row.weeks : null,
     dataUrl: row.data_url ?? null,
     storagePath: row.storage_path ?? null,
     updatedAt: toDate(row.updated_at),
@@ -59,6 +61,7 @@ const upsert = async ({
   title = null,
   days = null,
   slots = null,
+  weeks = null,
   dataUrl = null,
   updatedBy = null,
 }) => {
@@ -85,17 +88,27 @@ const upsert = async ({
     title: title || null,
     days: kind === "grid" && Array.isArray(days) ? days : null,
     slots: kind === "grid" && Array.isArray(slots) ? slots : null,
+    weeks: kind === "grid" && Array.isArray(weeks) && weeks.length ? weeks : null,
     data_url: kind === "svg" ? storedDataUrl : null,
     storage_path: kind === "svg" ? storagePath : null,
     updated_by: updatedBy || null,
     updated_at: new Date().toISOString(),
   };
 
-  const { data, error } = await getSupabase()
-    .from(TABLE)
-    .upsert(payload, { onConflict: "centre_key" })
-    .select("*")
-    .single();
+  const save = (row) => getSupabase().from(TABLE).upsert(row, { onConflict: "centre_key" }).select("*").single();
+  let { data, error } = await save(payload);
+  if (error && /weeks/i.test(error.message || "") && (error.code === "PGRST204" || error.code === "42703" || /column/i.test(error.message || ""))) {
+    if (payload.weeks) {
+      const err = new Error(
+        "This month timetable needs a one-time database update: run Server/supabase/class_teachers.sql in Supabase, then upload again."
+      );
+      err.status = 400;
+      throw err;
+    }
+    // Plain weekly timetable: the column isn't needed.
+    const { weeks: _unused, ...rest } = payload;
+    ({ data, error } = await save(rest));
+  }
   assertNoError(error, "Failed to save timetable");
   return toApi(data);
 };

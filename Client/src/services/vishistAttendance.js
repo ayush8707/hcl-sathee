@@ -48,3 +48,9 @@ export const recordVishistVisit = async ({ vishistUserId, date, came, topicTaugh
   const response = await api.post("/api/vishist-attendance", formData);
   return response.data.record;
 };
+
+/** A visiting teacher named in the timetable, marked for one class. */
+export const markClassTeacher = async ({ date, time, subject, teacher, came, centre }) => {
+  const response = await api.post("/api/vishist-attendance/class", { date, time, subject, teacher, came, centre });
+  return response.data.record;
+};

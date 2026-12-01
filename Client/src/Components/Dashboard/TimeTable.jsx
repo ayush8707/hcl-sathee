@@ -9,6 +9,7 @@ import {
   readLocalTimetable,
   saveTimetable,
 } from "../../services/timetables";
+import { parseDatedWeeks } from "../../utils/monthlyTimetable";
 
 const ACCEPT =
   ".xls,.xlsx,.csv,.svg,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/svg+xml";
@@ -179,6 +180,9 @@ const parseWorkbookToGrid = (workbook) => {
       defval: "",
     });
     if (!matrix.length) continue;
+    // A month timetable (several weekly blocks, each with dates) first.
+    const monthly = parseDatedWeeks(matrix);
+    if (monthly) return { days: monthly.days, slots: monthly.weeks[0].slots, weeks: monthly.weeks };
     const weekly = parseWeeklyGrid(matrix);
     if (weekly) return weekly;
     const longForm = parseLongToGrid(matrix);
@@ -187,7 +191,15 @@ const parseWorkbookToGrid = (workbook) => {
   return null;
 };
 
+const shortDate = (iso) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
 const titleFromGrid = (grid) => {
+  if (grid.weeks?.length) {
+    const first = grid.weeks[0].dates.find(Boolean);
+    const last = grid.weeks.at(-1).dates.filter(Boolean).at(-1);
+    return `Month Timetable — ${shortDate(first)} to ${shortDate(last)} (${grid.weeks.length} weeks)`;
+  }
   const first = grid.slots[0]?.time?.replace("–", " ");
   const last = grid.slots[grid.slots.length - 1]?.time?.replace("–", " ");
   if (first && last) {
@@ -235,6 +247,41 @@ function EmptyTimetable({ readOnly, onUploadClick }) {
           </p>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** A month timetable: one button per week (opens on this week), then that week's table with dates. */
+function MonthWeeks({ title, days, weeks }) {
+  const today = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+  const current = Math.max(0, weeks.findIndex((w) => w.dates.includes(today)));
+  const [index, setIndex] = useState(current);
+  const week = weeks[Math.min(index, weeks.length - 1)];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {weeks.map((w, i) => (
+          <button
+            key={w.label + i}
+            type="button"
+            aria-pressed={i === index}
+            onClick={() => setIndex(i)}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${
+              i === index ? "bg-violet-600 text-white ring-violet-600" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            {w.label} · {shortDate(w.dates[0])}–{shortDate(w.dates.at(-1))}
+          </button>
+        ))}
+      </div>
+      <WeeklyTable
+        title={title}
+        days={days.map((day, i) => `${day} ${week.dates[i] ? shortDate(week.dates[i]) : ""}`.trim())}
+        slots={week.slots}
+      />
     </div>
   );
 }
@@ -466,6 +513,7 @@ export default function TimeTable({
           title: titleFromGrid(grid),
           days: grid.days,
           slots: grid.slots,
+          ...(grid.weeks ? { weeks: grid.weeks } : {}),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -588,7 +636,9 @@ export default function TimeTable({
                 </p>
               </div>
 
-              {data.kind === "grid" ? (
+              {data.kind === "grid" && data.weeks?.length ? (
+                <MonthWeeks title={data.title || "Month Timetable"} days={data.days} weeks={data.weeks} />
+              ) : data.kind === "grid" ? (
                 <WeeklyTable
                   title={data.title || "Weekly Timetable"}
                   days={data.days}

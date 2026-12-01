@@ -11,8 +11,8 @@ import { normalizeCourseCode } from "./courseSubjects";
  *    Biology with ICAR), so a class for any of them lists all three.
  *
  * A course only joins when that day's timetable has no class of its own for
- * the subject (otherwise its students would show up in both), and only the
- * first class that day that could take it.
+ * the subject (otherwise its students would show up in both); if classes of
+ * different courses could take it, only the first course's classes do.
  */
 const JOINS = {
   SSC: ["IBPS", "RRB"],
@@ -66,19 +66,16 @@ export const classSubjectFor = (student, classItem, dayClasses = []) => {
   );
   if (hasOwnClass) return null;
 
-  // Several classes could take them (JEE Physics and NEET Physics both today,
-  // ICAR has none): they sit the first one, so they aren't listed twice.
-  const sameClass = (a, b) =>
-    a === b ||
-    (normalizeCourseCode(a.course) === normalizeCourseCode(b.course) &&
-      norm(a.subject) === norm(b.subject) &&
-      String(a.time || "") === String(b.time || ""));
+  // Different courses' classes could take them (JEE Physics and NEET Physics
+  // both today, ICAR has none): they sit the first course's class, so they
+  // aren't listed in both. The same course teaching it twice in a day (SSC
+  // Quant at 10 and at 3) takes them every time.
   const firstHost = dayClasses.find(
     (other) =>
       (JOINS[normalizeCourseCode(other.course)] || []).includes(studentCourse) &&
       norm(subjectNameFor(studentCourse, other.subject)) === norm(theirName)
   );
-  if (firstHost && !sameClass(firstHost, classItem)) return null;
+  if (firstHost && normalizeCourseCode(firstHost.course) !== classCourse) return null;
 
   return ownSubject(student, theirName);
 };
