@@ -16,7 +16,20 @@ const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 365 * 10;
  * falls back to the bucket's public URL (works if SUPABASE_STORAGE_BUCKET
  * is a public bucket) — matching the old signed-URL-then-makePublic fallback.
  */
-const uploadToStorage = async (storagePath, buffer, { contentType } = {}) => {
+/**
+ * Supabase only accepts plain characters in file names: a class time like
+ * "10:30AM–11:30AM" (colon, long dash) is refused with "Invalid key". Each
+ * part of the path keeps letters, digits, "." "_" "-" only.
+ */
+const safeStoragePath = (storagePath) =>
+  String(storagePath || "")
+    .split("/")
+    .filter(Boolean)
+    .map((part) => part.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-{2,}/g, "-").replace(/-+\./g, ".").replace(/^-|-$/g, "") || "file")
+    .join("/");
+
+const uploadToStorage = async (rawPath, buffer, { contentType } = {}) => {
+  const storagePath = safeStoragePath(rawPath);
   const supabase = getSupabase();
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
@@ -48,4 +61,8 @@ const uploadToStorage = async (storagePath, buffer, { contentType } = {}) => {
   }
 };
 
-module.exports = { uploadToStorage, BUCKET };
+module.exports = {
+  safeStoragePath,
+  uploadToStorage,
+  BUCKET,
+};

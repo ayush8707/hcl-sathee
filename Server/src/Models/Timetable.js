@@ -49,8 +49,8 @@ const uploadSvgToStorage = async (centreKey, dataUrl) => {
   }
 
   const storagePath = `timetables/${centreKey}/svg-${Date.now()}.svg`;
-  const { url } = await uploadToStorage(storagePath, buffer, { contentType });
-  return { dataUrl: url, storagePath };
+  const { url, storagePath: savedPath } = await uploadToStorage(storagePath, buffer, { contentType });
+  return { dataUrl: url, storagePath: savedPath };
 };
 
 const upsert = async ({
