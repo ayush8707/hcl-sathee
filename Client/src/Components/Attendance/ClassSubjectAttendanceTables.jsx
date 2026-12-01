@@ -8,6 +8,8 @@ import {
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { getClassesForDay, weekdayNameFromDate } from "../../utils/todayClasses";
 import { classSubjectFor } from "../../utils/combinedBatches";
+import { loadScheduleForPortal } from "../../services/schedules";
+import { suggestTopic } from "../../utils/scheduleTopics";
 
 const toInputDate = (date = new Date()) => {
   const year = date.getFullYear();
@@ -77,10 +79,16 @@ function ClassAttendanceTable({
   students,
   date,
   centre,
-  topic,
+  suggestedTopic = "",
   index,
 }) {
   const [statusById, setStatusById] = useState({});
+  // Filled from the teaching schedule (which may load a moment later); the
+  // SATHEE MITRA changes it only if they taught something else. Once saved,
+  // it shows what was saved.
+  const [typedTopic, setTypedTopic] = useState(null); // null = not changed by hand
+  const [savedTopic, setSavedTopic] = useState("");
+  const topic = typedTopic ?? (savedTopic || suggestedTopic);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -110,6 +118,7 @@ function ClassAttendanceTable({
           )
         )
       ).flat();
+      setSavedTopic(records.find((row) => row.topic)?.topic || "");
       const next = {};
       for (const row of records) {
         const id = String(row.studentId);
@@ -233,7 +242,7 @@ function ClassAttendanceTable({
         time: classItem.time || "",
         course: classItem.course || null,
         centre: centre || null,
-        topic: topic || null,
+        topic: topic.trim() || null,
         records,
         photo: photoFile,
       });
@@ -296,6 +305,26 @@ function ClassAttendanceTable({
           {error}
         </div>
       ) : null}
+      <div className="mx-5 mt-4 grid gap-1.5">
+        <label htmlFor={`topic-${index}`} className="text-sm font-semibold text-slate-700">
+          Topic taught
+        </label>
+        <input
+          id={`topic-${index}`}
+          type="text"
+          value={topic}
+          onChange={(e) => setTypedTopic(e.target.value)}
+          disabled={locked || saving}
+          placeholder="What did you teach in this class?"
+          className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-600"
+        />
+        {!locked && suggestedTopic && typedTopic === null && !savedTopic ? (
+          <p className="text-xs text-slate-500">
+            Filled in from your teaching schedule. Change it if you taught something else.
+          </p>
+        ) : null}
+      </div>
+
       <div className="mx-5 mt-4 grid gap-3">
         <label className="text-sm font-semibold text-slate-700">Class Photo Proof</label>
         <input
@@ -453,7 +482,7 @@ export default function ClassSubjectAttendanceTables({
   const [error, setError] = useState("");
   const [timetable, setTimetable] = useState(null);
   const [selectedSubject, setSelectedSubject] = useState("");
-  const [selectedTopic, setSelectedTopic] = useState("");
+  const [scheduleRows, setScheduleRows] = useState([]);
   const [selectedTime, setSelectedTime] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("");
   const [appliedSubject, setAppliedSubject] = useState("");
@@ -516,9 +545,20 @@ export default function ClassSubjectAttendanceTables({
     };
   }, [portalName, isCustomCentre]);
 
+  // The monthly teaching schedule, to fill in each class's topic.
+  useEffect(() => {
+    if (isCustomCentre) return undefined;
+    let active = true;
+    loadScheduleForPortal(portalName, { canMigrate: false })
+      .then(({ schedule }) => active && setScheduleRows(Array.isArray(schedule?.rows) ? schedule.rows : []))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [portalName, isCustomCentre]);
+
   useEffect(() => {
     setSelectedSubject("");
-    setSelectedTopic("");
     setSelectedTime("");
     setSelectedCourse("");
     setAppliedSubject("");
@@ -675,19 +715,6 @@ export default function ClassSubjectAttendanceTables({
             </select>
           </div>
 
-          <div className="min-w-[220px]">
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Taught Topic
-            </label>
-            <input
-              type="text"
-              placeholder="What did you teach today?"
-              value={selectedTopic}
-              onChange={(e) => setSelectedTopic(e.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none"
-            />
-          </div>
-
           <div className="min-w-[180px]">
             <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
               Time Slot
@@ -752,7 +779,7 @@ export default function ClassSubjectAttendanceTables({
               students={matched}
               date={date}
               centre={centre}
-              topic={selectedTopic}
+              suggestedTopic={suggestTopic(scheduleRows, classItem.subject, date)}
               index={index}
             />
           );
