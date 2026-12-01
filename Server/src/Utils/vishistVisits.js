@@ -3,6 +3,8 @@
  * week); on those days the Kendra's SATHEE MITRA answers "Did they come?".
  * A visit can be recorded up to MARK_WINDOW_DAYS days late, never early.
  */
+const { formatVisitTime, visitStartMinutes } = require("./visitTime");
+
 const MARK_WINDOW_DAYS = 7;
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -11,6 +13,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** "YYYY-MM-DD" in India time, `daysAgo` days before `now`. */
 const indiaDate = (now = new Date(), daysAgo = 0) =>
   new Date(now.getTime() + IST_OFFSET_MS - daysAgo * 86400000).toISOString().slice(0, 10);
+
+/** Minutes after midnight, India time. */
+const indiaMinutes = (now = new Date()) => {
+  const t = new Date(now.getTime() + IST_OFFSET_MS);
+  return t.getUTCHours() * 60 + t.getUTCMinutes();
+};
 
 const weekdayOf = (date) => WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
 
@@ -29,8 +37,10 @@ const visitDateProblem = (date, now = new Date()) => {
 /**
  * Visits still waiting for an answer, newest first: every visit day of every
  * Vishist in the last MARK_WINDOW_DAYS days that has no record yet. Days
- * before the Vishist was added are skipped.
- *  vishists  [{ id, name, subject, availableDays, created_at }]
+ * before the Vishist was added are skipped. A Vishist with a visit time
+ * (e.g. Mon–Wed 4:45–5:45 PM) is only asked about today once their slot
+ * has started.
+ *  vishists  [{ id, name, subject, availableDays, visitTime, created_at }]
  *  records   [{ vishistUserId, date }] already recorded in that window
  */
 const dueVisits = ({ vishists, records, now = new Date() }) => {
@@ -44,12 +54,15 @@ const dueVisits = ({ vishists, records, now = new Date() }) => {
       if (!days.includes(weekday.toLowerCase())) continue;
       if (v.created_at && date < indiaDate(new Date(v.created_at))) continue;
       if (done.has(`${v.id}|${date}`)) continue;
+      const start = visitStartMinutes(v.visitTime);
+      if (back === 0 && start != null && indiaMinutes(now) < start) continue;
       due.push({
         vishistUserId: v.id,
         name: v.name,
         subject: v.subject || null,
         date,
         weekday,
+        timeSlot: formatVisitTime(v.visitTime) || null,
         isToday: back === 0,
       });
     }

@@ -49,3 +49,39 @@ assert.strictEqual(isVishistUser({ role: "SATHEE MITRA", is_vishist: true }), tr
 assert.strictEqual(isVishistUser({ role: "SATHEE MITRA", isVishist: false }), false);
 
 console.log("vishist visit tests passed");
+
+// Visit times (e.g. MP: Mon–Wed 4:45–5:45 PM).
+const { normalizeVisitTime, formatVisitTime } = require("../src/Utils/visitTime");
+assert.strictEqual(normalizeVisitTime("16:45-17:45"), "16:45-17:45");
+assert.strictEqual(normalizeVisitTime("4:45 PM – 5:45 PM"), "16:45-17:45");
+assert.strictEqual(normalizeVisitTime("4:45 - 5:45 PM"), "16:45-17:45");
+assert.strictEqual(normalizeVisitTime("11:30 AM to 12:30 PM"), "11:30-12:30");
+assert.strictEqual(normalizeVisitTime(""), "");
+assert.strictEqual(normalizeVisitTime(null), "");
+assert.strictEqual(normalizeVisitTime("17:45-16:45"), null); // ends before it starts
+assert.strictEqual(normalizeVisitTime("teatime"), null);
+assert.strictEqual(formatVisitTime("16:45-17:45"), "4:45 – 5:45 PM");
+assert.strictEqual(formatVisitTime("11:30-12:30"), "11:30 AM – 12:30 PM");
+assert.strictEqual(formatVisitTime(""), "");
+
+// Monday 30 Nov 2026. Swagata comes 4:45–5:45 PM, Mohini 5:45–6:45 PM.
+const mp = [
+  { id: 11, name: "Swagata Jan", availableDays: ["Monday", "Tuesday", "Wednesday"], visitTime: "16:45-17:45" },
+  { id: 12, name: "Mohini Choudhary", availableDays: ["Monday", "Tuesday", "Wednesday"], visitTime: "17:45-18:45" },
+  { id: 13, name: "No time", availableDays: ["Monday"] },
+];
+const at = (ist) => new Date(`2026-11-30T${ist}:00+05:30`);
+const todayNames = (ist) =>
+  dueVisits({ vishists: mp, records: [], now: at(ist) }).filter((d) => d.isToday).map((d) => d.name);
+assert.deepStrictEqual(todayNames("10:00"), ["No time"]); // before any slot
+assert.deepStrictEqual(todayNames("16:50"), ["Swagata Jan", "No time"]);
+assert.deepStrictEqual(todayNames("19:00"), ["Swagata Jan", "Mohini Choudhary", "No time"]);
+const swagata = dueVisits({ vishists: mp, records: [], now: at("17:00") }).find((d) => d.name === "Swagata Jan");
+assert.strictEqual(swagata.timeSlot, "4:45 – 5:45 PM");
+// Past days are asked about whatever the time.
+const earlyTuesday = dueVisits({ vishists: mp, records: [], now: new Date("2026-12-01T09:00:00+05:30") });
+assert.deepStrictEqual(
+  earlyTuesday.filter((d) => d.date === "2026-11-30").map((d) => d.name),
+  ["Swagata Jan", "Mohini Choudhary", "No time"]
+);
+console.log("vishist visit time tests passed");

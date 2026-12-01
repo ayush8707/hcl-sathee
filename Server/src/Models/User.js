@@ -1,5 +1,6 @@
 const { getSupabase, assertNoError, UNIQUE_VIOLATION, paginateByCreatedAt, selectAllRows } = require("../config/supabase");
 const { toDate } = require("../Utils/firestoreHelpers");
+const { normalizeVisitTime } = require("../Utils/visitTime");
 
 const TABLE = "users";
 
@@ -41,10 +42,24 @@ const isVishistRole = (role = "") =>
 // Roles that have weekdays: a SATHEE MITRA's, or the days a Vishist visits.
 const hasDays = (role) => isMitraRole(role) || isVishistRole(role);
 
-// The subject column was added later (sathee_vishist.sql). Until it exists,
-// users are still saved, just without a subject.
+// The subject and visit_time columns were added later (sathee_vishist.sql,
+// vishist_visit_time.sql). Until they exist, users are still saved without them.
+const LATE_COLUMNS = ["subject", "visit_time"];
 const isMissingColumnError = (error) =>
-  Boolean(error) && (error.code === "PGRST204" || error.code === "42703" || /subject/i.test(error.message || ""));
+  Boolean(error) &&
+  (error.code === "PGRST204" || error.code === "42703" || /subject|visit_time/i.test(error.message || ""));
+// A visit time is never silently dropped: the admin is told to update the database.
+const visitTimeColumnError = () => {
+  const err = new Error("Visit times need a one-time database update: run Server/supabase/vishist_visit_time.sql in Supabase.");
+  err.code = "VISIT_TIME_COLUMN_MISSING";
+  return err;
+};
+const dropLateColumns = (body) => {
+  const dropped = LATE_COLUMNS.filter((c) => c in body);
+  dropped.forEach((c) => delete body[c]);
+  if (dropped.length) console.warn(`users is missing ${dropped.join(", ")}; run sathee_vishist.sql and vishist_visit_time.sql`);
+  return dropped.length > 0;
+};
 
 const normalizeIsVishist = (role, value) => {
   if (!isMitraRole(role)) return null;
@@ -64,6 +79,7 @@ const toApiUser = (row) => {
     pushSubscriptions: Array.isArray(row.push_subscriptions) ? row.push_subscriptions : [],
     availableDays: normalizeAvailableDays(row.available_days),
     subject: row.subject ?? null,
+    visitTime: row.visit_time || null,
     lastLoginAt: toDate(row.last_login_at),
     created_at: toDate(row.created_at),
     updated_at: toDate(row.updated_at),
@@ -159,12 +175,15 @@ const create = async (data) => {
   }
   const subject = String(data.subject ?? "").trim();
   if (isVishistRole(role) && subject) payload.subject = subject;
+  const visitTime = normalizeVisitTime(data.visitTime);
+  if (isVishistRole(role) && visitTime) payload.visit_time = visitTime;
 
   const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
   let { data: row, error } = await insert(payload);
-  if (error && payload.subject && isMissingColumnError(error)) {
-    console.warn("users has no subject column yet; run sathee_vishist.sql");
-    delete payload.subject;
+  if (error && isMissingColumnError(error) && payload.visit_time && /visit_time/i.test(error.message || "")) {
+    throw visitTimeColumnError();
+  }
+  if (error && isMissingColumnError(error) && dropLateColumns(payload)) {
     ({ data: row, error } = await insert(payload));
   }
   if (error) {
@@ -209,6 +228,7 @@ const update = async (id, data) => {
     patch.available_days = hasDays(nextRole) ? normalizeAvailableDays(data.availableDays) : [];
   }
   if (data.subject !== undefined) patch.subject = String(data.subject ?? "").trim() || null;
+  if (data.visitTime !== undefined) patch.visit_time = normalizeVisitTime(data.visitTime) || null;
 
   if (Object.prototype.hasOwnProperty.call(data, "isVishist") || data.role != null) {
     patch.is_vishist = isMitraRole(nextRole)
@@ -225,9 +245,10 @@ const update = async (id, data) => {
 
   const save = (body) => getSupabase().from(TABLE).update(body).eq("id", id).select("*").single();
   let { data: row, error } = await save(patch);
-  if (error && "subject" in patch && isMissingColumnError(error)) {
-    console.warn("users has no subject column yet; run sathee_vishist.sql");
-    delete patch.subject;
+  if (error && isMissingColumnError(error) && patch.visit_time && /visit_time/i.test(error.message || "")) {
+    throw visitTimeColumnError();
+  }
+  if (error && isMissingColumnError(error) && dropLateColumns(patch)) {
     ({ data: row, error } = await save(patch));
   }
   if (error) {
