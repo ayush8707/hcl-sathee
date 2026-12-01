@@ -251,7 +251,6 @@ const upsertCheckIn = async ({
     weekly_attendance_percentage: percentages.weeklyAttendancePercentage,
     monthly_attendance_percentage: percentages.monthlyAttendancePercentage,
   };
-  if (existing) payload.id = existing.id;
 
   const locationPatch = position
     ? {
@@ -262,8 +261,13 @@ const upsertCheckIn = async ({
       }
     : {};
 
+  // Check-out (or a retake) changes the day's existing row; the id is made
+  // by the database and must never be sent ("cannot insert a non-DEFAULT
+  // value into column id").
   const save = (row) =>
-    supabase.from(TABLE).upsert(row, { onConflict: "user_id,date" }).select("*").single();
+    existing
+      ? supabase.from(TABLE).update(row).eq("id", existing.id).select("*").single()
+      : supabase.from(TABLE).upsert(row, { onConflict: "user_id,date" }).select("*").single();
 
   // Always written (null when sent straight away) so a retake clears it.
   const sentPatch = { [`${type}_sent_at`]: sentAt ? sentAt.toISOString() : null };
