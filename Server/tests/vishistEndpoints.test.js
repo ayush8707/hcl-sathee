@@ -12,7 +12,7 @@ const stub = (rel, exports) => {
 const users = new Map([
   [1, { id: 1, name: "Asha (MITRA)", email: "asha@x.in", role: "SATHEE MITRA", centre: "HCL RAJASTHAN", password: "h" }],
   [2, { id: 2, name: "Mr. Sharma", email: "sharma@x.in", role: "SATHEE VISHIST", centre: "HCL RAJASTHAN", subject: "Physics", availableDays: ["Friday"], password: null }],
-  [3, { id: 3, name: "Ms. Barmer", email: "b@x.in", role: "SATHEE VISHIST", centre: "SATHEE BARMER", availableDays: ["Friday"], password: null }],
+  [3, { id: 3, name: "Ms. Barmer", email: "b@x.in", role: "SATHEE VISHIST", centre: "SATHEE BARMER", availableDays: ["Friday"], visitTime: "16:45-17:45", password: null }],
 ]);
 const records = [];
 const emailed = [];
@@ -21,6 +21,11 @@ stub("Models/User", {
   findById: async (id) => users.get(Number(id)) || null,
   findByEmail: async (email) => [...users.values()].find((u) => u.email === email) || null,
   findVishists: async () => [...users.values()].filter((u) => u.role === "SATHEE VISHIST"),
+  update: async (id, patch) => {
+    const u = { ...users.get(Number(id)), ...patch };
+    users.set(Number(id), u);
+    return u;
+  },
   create: async (u) => {
     const id = users.size + 1;
     users.set(id, { id, ...u });
@@ -115,6 +120,17 @@ const today = require("../src/Utils/vishistVisits").indiaDate();
   assert.strictEqual(r.status, 200);
   assert.match(r.body.message, /didn't come/);
   assert.strictEqual(records[1].came, false);
+  assert.strictEqual(records[1].timeSlot, "4:45 – 5:45 PM"); // from the Vishist's visit time
+  assert.strictEqual(records[0].timeSlot, null); // Mr. Sharma has no set time
+
+  // Admin sets a visit time; bad times are refused.
+  r = await call(UserController.updateUser, { user: admin, params: { id: "2" }, body: { visitTime: "4:45 PM - 5:45 PM" } });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(users.get(2).visitTime, "16:45-17:45");
+  r = await call(UserController.updateUser, { user: admin, params: { id: "2" }, body: { visitTime: "6 PM - 5 PM" } });
+  assert.strictEqual(r.status, 400);
+  r = await call(UserController.updateUser, { user: admin, params: { id: "2" }, body: { visitTime: "" } });
+  assert.strictEqual(users.get(2).visitTime, ""); // cleared: any time that day
 
   // Approval is admin-only at the route.
   const routes = require("../src/Routes/VishistAttendanceRoutes");

@@ -5,6 +5,7 @@ const { isAdminRole, isVishistUser, matchesCentre } = require("../Utils/centreMa
 const { MARK_WINDOW_DAYS, dueVisits, indiaDate, visitDateProblem } = require("../Utils/vishistVisits");
 const { classDateProblem } = require("../Utils/attendanceDates");
 const { matchVishist } = require("../Utils/teacherNames");
+const { formatVisitTime } = require("../Utils/visitTime");
 
 // Admins pick a Kendra; a SATHEE MITRA only ever works with their own.
 const scopeCentre = (req, requested) =>
@@ -90,6 +91,7 @@ exports.markVishistAttendance = wrap(
         file: req.file,
         markedByUserId: req.user?.id,
         markedByName: marker?.name || null,
+        timeSlot: formatVisitTime(vishistUser.visitTime) || null,
       });
       return ok(res, {
         message: came ? "Vishist visit recorded" : "Recorded that the Vishist didn't come",

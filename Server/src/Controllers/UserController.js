@@ -14,6 +14,7 @@ const {
 } = require("../Utils/centreMatch");
 const { digitsOnly, isValidPhone10, normalizePhone10 } = require("../Utils/phone");
 const Centre = require("../Models/Centre");
+const { normalizeVisitTime } = require("../Utils/visitTime");
 const {
   MAX_USER_IMPORT_ROWS,
   normalizeImportRole,
@@ -114,6 +115,7 @@ exports.getVishistMentors = wrap(
         centre: u.centre,
         availableDays: u.availableDays || [],
         subject: u.subject || null,
+        visitTime: u.visitTime || null,
       })),
     });
   },
@@ -148,7 +150,7 @@ exports.removePushSubscription = wrap(
  * { ok: true, user, emailSent, emailError, passwordSetupLink } or
  * { ok: false, status, message }.
  */
-const createUserRecord = async ({ name, email, phone, role, centre, availableDays, isVishist, subject }) => {
+const createUserRecord = async ({ name, email, phone, role, centre, availableDays, isVishist, subject, visitTime }) => {
   if (!name || !email || !phone || !role) {
     return { ok: false, status: 400, message: "Name, email, phone number and role are required" };
   }
@@ -175,6 +177,10 @@ const createUserRecord = async ({ name, email, phone, role, centre, availableDay
   if (vishist && !normalizedDays.length) {
     return { ok: false, status: 400, message: "Choose the day(s) this SATHEE Vishist visits" };
   }
+  const normalizedVisitTime = vishist ? normalizeVisitTime(visitTime) : "";
+  if (normalizedVisitTime === null) {
+    return { ok: false, status: 400, message: "Visit time should be like 4:45 PM – 5:45 PM (end after start)" };
+  }
 
   // Made before saving, so a failure here never leaves a half-added user.
   const passwordSetupLink = createPasswordLink(normalizedName, normalizedEmail, role);
@@ -189,10 +195,11 @@ const createUserRecord = async ({ name, email, phone, role, centre, availableDay
       centre: normalizedCentre,
       availableDays: isMitra(role) || vishist ? normalizedDays : [],
       ...(isMitra(role) ? { isVishist: Boolean(isVishist) } : {}),
-      ...(vishist ? { subject } : {}),
+      ...(vishist ? { subject, visitTime: normalizedVisitTime } : {}),
       password: null,
     });
   } catch (error) {
+    if (error.code === "VISIT_TIME_COLUMN_MISSING") return { ok: false, status: 400, message: error.message };
     if (error.code === "DUPLICATE_EMAIL" || error.code === "DUPLICATE_PHONE") {
       return { ok: false, status: 409, message: error.message };
     }
@@ -437,7 +444,7 @@ exports.updateCurrentUser = wrap(
 
 exports.updateUser = wrap(
   async (req, res) => {
-    const { availableDays, name, phone, centre, isVishist, subject } = req.body;
+    const { availableDays, name, phone, centre, isVishist, subject, visitTime } = req.body;
     const existing = await User.findById(req.params.id);
 
     if (!existing) {
@@ -468,6 +475,11 @@ exports.updateUser = wrap(
     if (subject !== undefined && isSatheeVishistRole(existing.role)) {
       patch.subject = String(subject ?? "").trim();
     }
+    if (visitTime !== undefined && isSatheeVishistRole(existing.role)) {
+      const normalized = normalizeVisitTime(visitTime);
+      if (normalized === null) return fail(res, 400, "Visit time should be like 4:45 PM – 5:45 PM (end after start)");
+      patch.visitTime = normalized;
+    }
     if (isVishist != null) {
       if (isMitra(existing.role)) {
         patch.isVishist = User.normalizeIsVishist(existing.role, isVishist);
@@ -478,7 +490,13 @@ exports.updateUser = wrap(
       return fail(res, 400, "No valid fields to update");
     }
 
-    const updated = await User.update(req.params.id, patch);
+    let updated;
+    try {
+      updated = await User.update(req.params.id, patch);
+    } catch (err) {
+      if (err.code === "VISIT_TIME_COLUMN_MISSING") return fail(res, 400, err.message);
+      throw err;
+    }
     return ok(res, {
       message: "User updated successfully",
       user: toPublicUser(updated),

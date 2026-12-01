@@ -51,6 +51,7 @@ create table if not exists users (
 alter table users add column if not exists last_login_at timestamptz;
 -- SATHEE VISHIST: the subject they teach (sathee_vishist.sql).
 alter table users add column if not exists subject text;
+alter table users add column if not exists visit_time text;
 create index if not exists idx_users_centre on users (centre);
 create index if not exists idx_users_role on users (role);
 

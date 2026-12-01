@@ -48,6 +48,7 @@ const create = async ({
   file,
   markedByUserId,
   markedByName,
+  timeSlot,
   came = true,
 }) => {
   if (!vishistUserId || !date) {
@@ -91,8 +92,15 @@ const create = async ({
     // "absent": the Vishist didn't come; nothing to approve.
     status: came ? "pending" : "absent",
   };
+  if (timeSlot) payload.time_slot = timeSlot;
 
-  const { data, error } = await getSupabase().from(TABLE).insert(payload).select("*").single();
+  const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
+  let { data, error } = await insert(payload);
+  if (error && payload.time_slot && /time_slot/i.test(error.message || "")) {
+    // class_teachers.sql not run yet: save the visit without its time.
+    delete payload.time_slot;
+    ({ data, error } = await insert(payload));
+  }
   assertNoError(error, "Failed to create vishist attendance");
   return toApiRecord(data);
 };

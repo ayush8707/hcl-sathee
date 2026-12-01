@@ -87,7 +87,8 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
-                  {visit.isToday ? "Today" : niceDate(visit.date)} · SATHEE Vishist visit
+                  {visit.isToday ? "Today" : niceDate(visit.date)}
+                  {visit.timeSlot ? ` · ${visit.timeSlot}` : ""} · SATHEE Vishist visit
                 </p>
                 <h3 className="mt-0.5 text-lg font-bold text-slate-900">
                   Did {visit.name} come{visit.isToday ? " today" : ""}?

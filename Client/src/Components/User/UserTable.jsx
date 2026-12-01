@@ -1,5 +1,6 @@
-import { CalendarDays, CheckCircle2, Clock, Mail, Phone, Send, Trash2, Users as UsersIcon } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, Mail, Pencil, Phone, Send, Trash2, Users as UsersIcon } from "lucide-react";
 import { isSatheeVishistRole } from "../../utils/portalMapping";
+import { formatVisitTime } from "../../utils/visitTime";
 
 const DEFAULT_BADGE = { bg: "bg-gray-100 text-gray-700 border border-gray-200", icon: null };
 
@@ -29,10 +30,11 @@ function StatusTag({ user }) {
   // A SATHEE Vishist never logs in: show the days they visit instead.
   if (isSatheeVishistRole(user.role)) {
     const days = (user.availableDays || []).map((d) => String(d).slice(0, 3)).join(", ");
+    const time = formatVisitTime(user.visitTime);
     return (
       <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-inset ring-violet-200">
         <CalendarDays size={12} />
-        {days ? `Visits ${days}` : "No login"}
+        {days ? `Visits ${days}${time ? ` · ${time}` : ""}` : "No login"}
       </span>
     );
   }
@@ -71,10 +73,21 @@ function Avatar({ user, avatarColor }) {
   );
 }
 
-function Actions({ user, onResendInvite, onDeleteUser, resendingId }) {
+function Actions({ user, onResendInvite, onDeleteUser, onEditVishist, resendingId }) {
   const resending = resendingId === user.id;
   return (
     <div className="flex items-center justify-end gap-1">
+      {onEditVishist && isSatheeVishistRole(user.role) ? (
+        <button
+          type="button"
+          onClick={() => onEditVishist(user)}
+          title="Change visit days and time"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-violet-400 hover:text-violet-700"
+        >
+          <Pencil size={13} />
+          Edit visits
+        </button>
+      ) : null}
       {!user.hasPassword && !isSatheeVishistRole(user.role) ? (
         <button
           type="button"
@@ -108,11 +121,12 @@ const UserTable = ({
   avatarColor,
   onDeleteUser,
   onResendInvite,
+  onEditVishist,
   resendingId = null,
   loading,
   now,
 }) => {
-  const actionProps = { onResendInvite, onDeleteUser, resendingId };
+  const actionProps = { onResendInvite, onDeleteUser, onEditVishist, resendingId };
 
   let body;
   if (loading) {

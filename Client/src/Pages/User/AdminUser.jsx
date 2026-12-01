@@ -6,8 +6,9 @@ import UserToolbar from "../../Components/User/UserToolbar";
 import UserTable from "../../Components/User/UserTable";
 import NewUser from "../../Components/User/NewUser";
 import ImportUsersModal from "../../Components/User/ImportUsersModal";
+import EditVishistVisit from "../../Components/User/EditVishistVisit";
 import { MainLayout } from "../../Components/MainLayout";
-import { createUser, fetchUsers, importUsers, removeUser, resendInvite } from "../../services/users";
+import { createUser, fetchUsers, importUsers, removeUser, resendInvite, updateUser } from "../../services/users";
 import { displayRole, isSatheeVishistRole, matchesPortalCentre } from "../../utils/portalMapping";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { getInitials } from "../../utils/studentMetrics";
@@ -52,6 +53,7 @@ export default function AdminUser({ portalName, navItems, activeNav, onNavChange
   const [showNewUser, setShowNewUser] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [resendingId, setResendingId] = useState(null);
+  const [editingVishist, setEditingVishist] = useState(null);
   const [notice, setNotice] = useState("");
   // Fixed per visit so "last login" labels don't change between renders.
   const [now] = useState(() => Date.now());
@@ -321,6 +323,7 @@ export default function AdminUser({ portalName, navItems, activeNav, onNavChange
             avatarColor={avatarColor}
             onDeleteUser={handleDeleteUser}
             onResendInvite={handleResendInvite}
+            onEditVishist={setEditingVishist}
             resendingId={resendingId}
             loading={loadingUsers}
             now={now}
@@ -338,6 +341,18 @@ export default function AdminUser({ portalName, navItems, activeNav, onNavChange
           return result;
         }}
       />
+
+      {editingVishist ? (
+        <EditVishistVisit
+          user={editingVishist}
+          onClose={() => setEditingVishist(null)}
+          onSave={async (patch) => {
+            const updated = await updateUser(editingVishist.id, patch);
+            setUsers((prev) => prev.map((u) => (u.id === editingVishist.id ? normalizeUser({ ...u, ...updated }) : u)));
+            setNotice(`${editingVishist.name}'s visit days and time are saved.`);
+          }}
+        />
+      ) : null}
 
       {showNewUser ? (
         <NewUser

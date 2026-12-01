@@ -3,8 +3,8 @@ import { X } from "lucide-react";
 import { getCentreValueFromPortal, displayRole } from "../../utils/portalMapping";
 import { useEscapeToClose } from "../../hooks/useEscapeToClose";
 import { isValidPhone10, sanitizePhoneInput } from "../../utils/phone";
-
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+import { joinVisitTime } from "../../utils/visitTime";
+import VishistVisitFields from "./VishistVisitFields";
 
 export default function NewUser({ onClose, onAddUser, submittingUser, portalName }) {
   const defaultCentre = getCentreValueFromPortal(portalName) || "HCL RAJASTHAN";
@@ -18,6 +18,8 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
     centre: defaultCentre,
     availableDays: [],
     subject: "",
+    from: "",
+    to: "",
   });
   const isVishist = form.role === "SATHEE VISHIST";
 
@@ -45,6 +47,11 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
       setError("Choose the day(s) this SATHEE Vishist visits");
       return;
     }
+    const visitTime = joinVisitTime(form.from, form.to);
+    if (isVishist && visitTime.error) {
+      setError(visitTime.error);
+      return;
+    }
 
     setError("");
 
@@ -60,6 +67,7 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
       if (isVishist) {
         payload.availableDays = form.availableDays;
         payload.subject = form.subject.trim();
+        if (visitTime.value) payload.visitTime = visitTime.value;
       }
       await onAddUser(payload);
     } catch (submitError) {
@@ -157,48 +165,7 @@ export default function NewUser({ onClose, onAddUser, submittingUser, portalName
                   A SATHEE Vishist doesn&apos;t log in and gets no invite email. On their visit day the
                   Kendra&apos;s SATHEE MITRA is asked &ldquo;Did they come?&rdquo;.
                 </p>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Subject they teach</label>
-                  <input
-                    type="text"
-                    value={form.subject}
-                    onChange={(e) => setForm({ ...form, subject: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 transition-colors"
-                    placeholder="e.g. Physics"
-                  />
-                </div>
-                <div>
-                  <p className="mb-2 text-sm font-medium text-slate-700">Visit day(s)</p>
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-                    {WEEKDAYS.map((day) => {
-                      const checked = form.availableDays.includes(day);
-                      return (
-                        <label
-                          key={day}
-                          className={`flex cursor-pointer items-center justify-center rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${checked
-                            ? "border-blue-600 bg-blue-600 text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                            }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setForm((prev) => ({
-                                ...prev,
-                                availableDays: e.target.checked
-                                  ? [...prev.availableDays, day]
-                                  : prev.availableDays.filter((d) => d !== day),
-                              }))
-                            }
-                            className="hidden"
-                          />
-                          {day.slice(0, 3)}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                <VishistVisitFields value={form} onChange={setForm} />
               </div>
             ) : null}
           </div>
