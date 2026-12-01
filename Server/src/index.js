@@ -19,6 +19,7 @@ const supportQueryRoutes = require("./Routes/SupportQueryRoutes");
 const testMarksRoutes = require("./Routes/TestMarksRoutes");
 const vishistAttendanceRoutes = require("./Routes/VishistAttendanceRoutes");
 const siteNoticeRoutes = require("./Routes/SiteNoticeRoutes");
+const publicRoutes = require("./Routes/PublicRoutes");
 
 const app = express();
 
@@ -92,6 +93,8 @@ app.use("/api/leave-requests", leaveRequestRoutes);
 app.use("/api/support-queries", supportQueryRoutes);
 app.use("/api/test-marks", testMarksRoutes);
 app.use("/api/site-notice", siteNoticeRoutes);
+// No login: the Kendra summary (names, places, partners, student totals only).
+app.use("/api/public", publicRoutes);
 
 process.on("uncaughtException", (err) => {
   console.error("Uncaught Exception:", err);

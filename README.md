@@ -674,6 +674,8 @@ Base URL = `VITE_API_URL`. All routes except `/` and `/api/auth/*` require `Auth
 | POST | `/api/auth/forgot-password/request-otp` | public (8/min) | `{email}` |
 | POST | `/api/auth/forgot-password/verify-otp` | public (8/min) | `{email, otp}` → `{resetToken}` |
 | POST | `/api/auth/forgot-password/reset` | public (8/min) | `{resetToken, password}` |
+| **Public summary** | | | |
+| GET | `/api/public/kendras` | public (60/min per address) | `{updated, kendras: [{id, name, district, state, partner, students}]}`: every Kendra with its place, CSR partner and **number** of students. No personal data: only the `centre` of each student is read. Kept in memory for 10 minutes. Used by the SATHEE IIT Kanpur website for its Kendra map. Kendra names and partners are in `Server/src/Utils/publicKendras.js` |
 | **Centres** | | | |
 | GET | `/api/centres` | any | Defaults + custom |
 | GET | `/api/centres/overview` | Admin | Headcounts per centre |
