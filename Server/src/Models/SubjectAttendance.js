@@ -134,7 +134,9 @@ const upsertTotals = async ({ studentId, subject, totalClasses, classesAttended,
     weekly_attendance_percentage: pct,
     monthly_attendance_percentage: pct,
   };
-  if (existing) payload.id = existing.id;
+  // No id here: the database makes it, and sending it back is refused
+  // ("cannot insert a non-DEFAULT value into column id"). The upsert's
+  // conflict key finds the existing row.
 
   const { data, error } = await supabase
     .from(TABLE)
