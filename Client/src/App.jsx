@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, } fro
 import { LayoutDashboard, CalendarDays, TrendingUp, Users, IdCard, Megaphone, UserCircle, MessageSquareText, ClipboardList, FileBarChart2 } from "lucide-react";
 
 import Authentication from "./Pages/Auth/Authentication";
+import AppErrorBoundary from "./Components/AppErrorBoundary";
 const CreatePassword = lazy(() => import("./Components/Auth/CreatePassword"));
 const ForgetPassword = lazy(() => import("./Components/Auth/ForgetPassword"));
 const LegalPage = lazy(() => import("./Pages/Legal/LegalPage"));
@@ -580,9 +581,11 @@ function PageLoading() {
 
 const App = () => (
   <BrowserRouter>
-    <Suspense fallback={<PageLoading />}>
-      <AppContent />
-    </Suspense>
+    <AppErrorBoundary>
+      <Suspense fallback={<PageLoading />}>
+        <AppContent />
+      </Suspense>
+    </AppErrorBoundary>
   </BrowserRouter>
 );
 

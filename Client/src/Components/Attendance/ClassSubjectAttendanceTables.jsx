@@ -515,7 +515,9 @@ export default function ClassSubjectAttendanceTables({
   const [appliedSubject, setAppliedSubject] = useState("");
   const [appliedTime, setAppliedTime] = useState("");
   const [appliedCourse, setAppliedCourse] = useState("");
-  const [hasSearched, setHasSearched] = useState(false);
+  // All of the day's classes show straight away; the filters only narrow
+  // them down (many SATHEE MITRAs never pressed Go and saw "no classes").
+  const [hasSearched, setHasSearched] = useState(true);
   // 0 = today; 1-2 = a class forgotten yesterday or the day before (the
   // server allows a SATHEE MITRA up to 2 days late).
   const [daysBack, setDaysBack] = useState(0);
@@ -799,7 +801,7 @@ export default function ClassSubjectAttendanceTables({
         <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">
           {appliedSubject || appliedTime || appliedCourse
             ? "No class matches the selected filters."
-            : "Select filters and click Go to view classes."}
+            : "No classes on the timetable for this day."}
         </div>
       ) : (
         filteredClasses.map((classItem, index) => {
