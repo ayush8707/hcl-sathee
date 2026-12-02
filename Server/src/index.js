@@ -75,7 +75,15 @@ app.get("/api/health", async (_req, res) => {
     const { getSupabase } = require("./config/supabase");
     const { error } = await getSupabase().from("site_settings").select("key").limit(1);
     if (error) throw error;
-    return res.json({ ok: true, database: "ok", version: VERSION });
+    // One-time SQL updates not yet run in Supabase (file names only).
+    let databaseUpdatesMissing = [];
+    try {
+      const { missingDatabaseUpdates } = require("./Utils/databaseCheck");
+      databaseUpdatesMissing = (await missingDatabaseUpdates(getSupabase())).missing;
+    } catch {
+      databaseUpdatesMissing = ["unknown"];
+    }
+    return res.json({ ok: true, database: "ok", version: VERSION, databaseUpdatesMissing });
   } catch {
     return res.status(503).json({ ok: false, database: "unreachable", version: VERSION });
   }
