@@ -4,6 +4,7 @@ import { LayoutDashboard, CalendarDays, TrendingUp, Users, IdCard, Megaphone, Us
 
 import Authentication from "./Pages/Auth/Authentication";
 import AppErrorBoundary from "./Components/AppErrorBoundary";
+import { usePendingApprovals } from "./hooks/usePendingApprovals";
 const CreatePassword = lazy(() => import("./Components/Auth/CreatePassword"));
 const ForgetPassword = lazy(() => import("./Components/Auth/ForgetPassword"));
 const LegalPage = lazy(() => import("./Pages/Legal/LegalPage"));
@@ -227,9 +228,19 @@ const AppContent = () => {
   const isPartner = canEnterPartnerDashboard(userRole);
   const isMitra = canEnterSatheeMitraDashboard(userRole);
 
+  // Red number on "Attendance Record": attendances waiting for the admin's approval.
+  const { count: approvalsWaiting } = usePendingApprovals(
+    selectedPortal,
+    isAdmin && Boolean(selectedPortal) && !isCustomCentre && ADMIN_PATHS.has(location.pathname)
+  );
   const adminNavItems = [
     { icon: LayoutDashboard, label: "Dashboard" },
-    { icon: CalendarDays, label: "Attendance Record" },
+    {
+      icon: CalendarDays,
+      label: "Attendance Record",
+      badge: approvalsWaiting > 0 ? (approvalsWaiting > 99 ? "99+" : String(approvalsWaiting)) : null,
+      badgeTitle: approvalsWaiting ? `${approvalsWaiting} waiting for your approval` : "",
+    },
     { icon: TrendingUp, label: "Progress and Analytics" },
     { icon: Users, label: "Users & Roles" },
     { icon: IdCard, label: "Students" },
