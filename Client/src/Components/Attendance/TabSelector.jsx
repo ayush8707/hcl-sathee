@@ -73,6 +73,14 @@ export default function TabSelector({
     };
   }, [showCentreFilter]);
 
+  // A single Kendra's portal (e.g. SATHEE BARMER) has only its own centre:
+  // pick it automatically and show it as a fixed label, not a dropdown.
+  const portalCentres = centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName));
+  const onlyCentre = portalCentres.length === 1 ? portalCentres[0] : "";
+  useEffect(() => {
+    if (showCentreFilter && onlyCentre && selectedCentre !== onlyCentre) setSelectedCentre?.(onlyCentre);
+  }, [showCentreFilter, onlyCentre, selectedCentre, setSelectedCentre]);
+
   const typeValue = TYPE_OPTIONS.some((opt) => opt.value === activeTab)
     ? activeTab
     : "";
@@ -124,6 +132,14 @@ export default function TabSelector({
                 size={16}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
+              {onlyCentre ? (
+                <p
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm font-medium text-slate-900"
+                  aria-label="Centre"
+                >
+                  {onlyCentre}
+                </p>
+              ) : (
               <select
                 value={selectedCentre}
                 onChange={(e) => setSelectedCentre?.(e.target.value)}
@@ -133,12 +149,13 @@ export default function TabSelector({
                 aria-label="Select centre"
               >
                 <option value="">Choose a centre</option>
-                {centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName)).map((centre) => (
+                {portalCentres.map((centre) => (
                   <option key={centre} value={centre} className="text-slate-900">
                     {centre}
                   </option>
                 ))}
               </select>
+              )}
             </div>
           </div>
         ) : null}
