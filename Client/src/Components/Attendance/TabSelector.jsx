@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Building2, CalendarDays, CalendarRange, CalendarClock, UserRound, UsersRound, BadgeCheck } from "lucide-react";
 import { fetchCentres } from "../../services/centres";
-import { isSamePlatform } from "../../utils/portalMapping";
+import { getCanonicalCentreKey, isSamePlatform } from "../../utils/portalMapping";
 
 const DEFAULT_CENTRE_OPTIONS = [
   "HCL RAJASTHAN",
@@ -73,9 +73,15 @@ export default function TabSelector({
     };
   }, [showCentreFilter]);
 
-  // A single Kendra's portal (e.g. SATHEE BARMER) has only its own centre:
-  // pick it automatically and show it as a fixed label, not a dropdown.
-  const portalCentres = centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName));
+  // Every portal belongs to one centre (HCL SATHEE RAJASTHAN -> HCL RAJASTHAN,
+  // SATHEE BARMER -> SATHEE BARMER): pick it automatically and show it as a
+  // fixed label. The dropdown is only for a portal that matches no centre.
+  const ownCentres = portalName
+    ? centreOptions.filter((centre) => getCanonicalCentreKey(centre) === getCanonicalCentreKey(portalName))
+    : [];
+  const portalCentres = ownCentres.length
+    ? ownCentres
+    : centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName));
   const onlyCentre = portalCentres.length === 1 ? portalCentres[0] : "";
   useEffect(() => {
     if (showCentreFilter && onlyCentre && selectedCentre !== onlyCentre) setSelectedCentre?.(onlyCentre);
