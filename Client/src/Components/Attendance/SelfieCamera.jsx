@@ -5,13 +5,15 @@ const PERMISSION_HELP =
   "Camera is blocked for this app. Open your phone's Settings → Apps → SATHEE (or Chrome) → Permissions → Camera → Allow. Then try again.";
 
 /**
- * Full-screen selfie camera inside the app. Taking the photo here (instead of
+ * Full-screen camera inside the app (front camera for a selfie, or
+ * `facing="environment"` for the back camera, e.g. a class photo). Taking the photo here (instead of
  * jumping to the phone's camera app) matters for the installed app: on
  * low-memory phones Android closes the app while the camera app is open, so
  * the photo never comes back. If the in-app camera can't start, the SATHEE
  * MITRA can still use the phone's camera app (`onUsePhoneCamera`).
  */
-export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhoneCamera }) {
+export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhoneCamera, facing = "user" }) {
+  const selfie = facing === "user";
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [shot, setShot] = useState(null); // { blob, url }
@@ -27,7 +29,7 @@ export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhone
   // Opens the front camera; messages are cleared by `restart` and `close`.
   const openStream = () =>
     navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } },
+      video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1280 } },
       audio: false,
     });
   const onStream = (stream) => {
@@ -103,7 +105,7 @@ export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhone
 
       <div className="relative flex flex-1 items-center justify-center overflow-hidden">
         {shot ? (
-          <img src={shot.url} alt="Your selfie" className="max-h-full max-w-full object-contain" />
+          <img src={shot.url} alt={selfie ? "Your selfie" : "Your photo"} className="max-h-full max-w-full object-contain" />
         ) : message ? (
           <div className="mx-6 max-w-sm space-y-4 text-center">
             <Camera size={40} className="mx-auto text-white/60" />
@@ -117,7 +119,7 @@ export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhone
             muted
             onLoadedData={() => setReady(true)}
             className="h-full w-full object-cover"
-            style={{ transform: "scaleX(-1)" }}
+            style={selfie ? { transform: "scaleX(-1)" } : undefined}
           />
         )}
       </div>
@@ -135,7 +137,7 @@ export default function SelfieCamera({ open, title, onPhoto, onClose, onUsePhone
             <button
               type="button"
               onClick={() => {
-                onPhoto(new File([shot.blob], `selfie-${Date.now()}.jpg`, { type: "image/jpeg" }));
+                onPhoto(new File([shot.blob], `${selfie ? "selfie" : "photo"}-${Date.now()}.jpg`, { type: "image/jpeg" }));
                 close();
               }}
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-4 text-base font-bold"

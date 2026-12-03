@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Camera, ImagePlus, Loader2, Save, X } from "lucide-react";
+import SelfieCamera from "./SelfieCamera";
+import { compressImageForUpload } from "../../utils/compressImage";
+import { classDraftKey, clearClassDraft, loadClassDraft, saveClassDraft } from "../../utils/classDraft";
 import { loadTimetableForPortal } from "../../services/timetables";
 import {
   fetchDailySubjectAttendance,
@@ -109,6 +112,13 @@ function ClassAttendanceTable({
   const [error, setError] = useState("");
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const galleryRef = useRef(null);
+  const draftKey = classDraftKey({ centre, date, subject: classItem.subject, time: classItem.time });
+  // A draft found when the class loads; used once, then the live marks rule.
+  const [draftRestored, setDraftRestored] = useState(false);
+  useEffect(() => () => photoPreview && URL.revokeObjectURL(photoPreview), [photoPreview]);
 
   const loadExisting = useCallback(async () => {
     if (!classItem.subject || !students.length) {
@@ -147,12 +157,23 @@ function ClassAttendanceTable({
         });
 
       // Not saved yet: everyone starts as Present, so the SATHEE MITRA only
-      // taps the students who are absent.
+      // taps the students who are absent. Marks made before the phone closed
+      // the page (e.g. while the camera was open) come back from the draft.
       if (!allMarked) {
+        const draft = loadClassDraft(draftKey);
         for (const student of students) {
           const id = String(student.id);
-          if (next[id] !== "present" && next[id] !== "absent") next[id] = "present";
+          const drafted = draft?.statusById?.[id];
+          if (next[id] !== "present" && next[id] !== "absent") {
+            next[id] = drafted === "absent" || drafted === "present" ? drafted : "present";
+          }
         }
+        if (draft) {
+          if (typeof draft.typedTopic === "string") setTypedTopic(draft.typedTopic);
+          setDraftRestored(true);
+        }
+      } else {
+        clearClassDraft(draftKey);
       }
       setStatusById(next);
       setLocked((prev) => prev || allMarked);
@@ -170,6 +191,7 @@ function ClassAttendanceTable({
     classItem.time,
     centre,
     date,
+    draftKey,
     students.length,
     students.map((student) => `${student.id}:${student.classSubject || ""}`).join(","),
   ]);
@@ -177,6 +199,12 @@ function ClassAttendanceTable({
   useEffect(() => {
     loadExisting();
   }, [loadExisting]);
+
+  // Keep unsaved marks on the phone as they change.
+  useEffect(() => {
+    if (loading || locked || !Object.keys(statusById).length) return;
+    saveClassDraft(draftKey, { statusById, typedTopic });
+  }, [draftKey, statusById, typedTopic, loading, locked]);
 
   const setStatus = (studentId, status) => {
     if (locked) return;
@@ -196,22 +224,34 @@ function ClassAttendanceTable({
     setError("");
   };
 
-  const handlePhotoChange = (event) => {
-    const file = event.target.files?.[0] || null;
-    if (!file) {
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      return;
-    }
+  // Photos from the camera are several MB: shrink them on the phone first
+  // (fast upload on a slow network, well under the server's limit).
+  const acceptPhoto = async (file) => {
+    if (!file) return;
     if (!file.type?.startsWith("image/")) {
-      setError("Please upload a valid image file.");
-      setPhotoFile(null);
-      setPhotoPreview(null);
+      setError("Please choose a photo (an image file).");
       return;
     }
     setError("");
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+    setPhotoBusy(true);
+    try {
+      const small = await compressImageForUpload(file).catch(() => file);
+      setPhotoFile(small);
+      setPhotoPreview(URL.createObjectURL(small));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handlePhotoChange = (event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    acceptPhoto(file);
+  };
+
+  const removePhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
   };
 
   const handleSave = async () => {
@@ -266,6 +306,7 @@ function ClassAttendanceTable({
         );
       } else {
         setLocked(true);
+        clearClassDraft(draftKey);
         setMessage(
           `Saved attendance for ${result.savedCount || records.length} student(s).`
         );
@@ -351,20 +392,62 @@ function ClassAttendanceTable({
       </div>
 
       <div className="mx-5 mt-4 grid gap-3">
-        <label className="text-sm font-semibold text-slate-700">Class Photo Proof</label>
-        <input
-          type="file"
-          accept="image/*"
-          onChange={handlePhotoChange}
-          disabled={locked || saving}
-          className="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+        <p className="text-sm font-semibold text-slate-700">Class Photo Proof</p>
+        {draftRestored && !locked ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+            Your marks from before were kept. Add the photo again if it&apos;s missing, then Save.
+          </p>
+        ) : null}
+        {/* Camera inside the app: the phone's camera app can make Android
+            close the portal, which came back as a blank page. */}
+        <SelfieCamera
+          open={cameraOpen}
+          facing="environment"
+          title="Class photo"
+          onPhoto={acceptPhoto}
+          onClose={() => setCameraOpen(false)}
+          onUsePhoneCamera={() => galleryRef.current?.click()}
         />
+        <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
         {photoPreview ? (
-          <img
-            src={photoPreview}
-            alt="Photo preview"
-            className="h-40 w-full rounded-xl object-cover border border-slate-200"
-          />
+          <div className="relative">
+            <img
+              src={photoPreview}
+              alt="Class photo"
+              className="h-40 w-full rounded-xl border border-slate-200 object-cover"
+            />
+            {!locked && !saving ? (
+              <button
+                type="button"
+                onClick={removePhoto}
+                aria-label="Remove photo"
+                className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white"
+              >
+                <X size={16} />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {!locked ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              disabled={saving || photoBusy}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-2.5 text-sm font-semibold text-white hover:bg-slate-900 disabled:opacity-60"
+            >
+              {photoBusy ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+              {photoPreview ? "Retake photo" : "Take photo"}
+            </button>
+            <button
+              type="button"
+              onClick={() => galleryRef.current?.click()}
+              disabled={saving || photoBusy}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <ImagePlus size={16} /> From gallery
+            </button>
+          </div>
         ) : null}
       </div>
 
