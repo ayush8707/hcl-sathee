@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, Camera, Check, CheckCircle2, Loader2, X } from "lucide-react";
 import { fetchDueVisits, recordVishistVisit } from "../../services/vishistAttendance";
 import { getCentreValueFromPortal } from "../../utils/portalMapping";
+import { compressImageForUpload } from "../../utils/compressImage";
+import SelfieCamera from "./SelfieCamera";
 
 const niceDate = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
@@ -22,6 +24,11 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
   const [saving, setSaving] = useState(null);
   const [saved, setSaved] = useState("");
   const fileRef = useRef(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  // Shrink camera photos (several MB) before they're sent.
+  const takePhoto = async (file) => {
+    if (file) setPhoto(await compressImageForUpload(file).catch(() => file));
+  };
 
   useEffect(() => {
     let active = true;
@@ -61,6 +68,15 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
 
   return (
     <section className="space-y-3">
+      {/* Camera inside the app: the phone's camera app can make Android close the portal. */}
+      <SelfieCamera
+        open={cameraOpen}
+        facing="environment"
+        title="Vishist photo"
+        onPhoto={takePhoto}
+        onClose={() => setCameraOpen(false)}
+        onUsePhoneCamera={() => fileRef.current?.click()}
+      />
       {saved ? (
         <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700">
           <CheckCircle2 size={16} className="shrink-0" /> {saved}
@@ -109,7 +125,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => fileRef.current?.click()}
+                    onClick={() => setCameraOpen(true)}
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <Camera size={16} /> {photo ? "Change photo" : "Add photo (optional)"}
@@ -119,10 +135,9 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                     ref={fileRef}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     className="hidden"
                     onChange={(e) => {
-                      if (e.target.files?.[0]) setPhoto(e.target.files[0]);
+                      if (e.target.files?.[0]) takePhoto(e.target.files[0]);
                       e.target.value = "";
                     }}
                   />
