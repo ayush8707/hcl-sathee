@@ -3,6 +3,21 @@ import { fetchStudents } from "../../services/students";
 import { fetchTests, createTest, deleteTest, saveTestMarks } from "../../services/testMarks";
 
 const COURSES = ["JEE", "NEET", "SSC", "CLAT", "IBPS", "ICAR", "CUET", "RRB"];
+
+/** What is wrong with one subject's marks, in plain words, or null. */
+const markError = (row) => {
+  const obtainedText = String(row?.marksObtained ?? "").trim();
+  const totalText = String(row?.totalMarks ?? "").trim();
+  if (!totalText) return "Enter the total marks";
+  if (!obtainedText) return "Enter the marks gained (0 if none)";
+  const obtained = Number(obtainedText);
+  const total = Number(totalText);
+  if (!Number.isFinite(obtained) || !Number.isFinite(total)) return "Use numbers only, like 14 or 12.5";
+  if (total <= 0) return "Total marks must be more than 0";
+  if (obtained > total) return "Marks gained can't be more than the total";
+  if (obtained < -total) return "Marks gained can't be below minus the total";
+  return null;
+};
 const TEST_TYPES = [
   { value: "performance", label: "Performance Test (Weekly)" },
   { value: "pre-mid", label: "Pre-Mid (Monthly)" },
@@ -22,7 +37,17 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
   const [rows, setRows] = useState([]); // [{ subject, marksObtained, totalMarks }]
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
-  const [rowErrors, setRowErrors] = useState({}); // Track validation errors per row
+  // Problems with each subject's marks, worked out from what is on screen
+  // (never out of date). Negative marks are allowed: with negative marking
+  // a subject can end below zero, but not below minus its total.
+  const rowErrors = useMemo(() => {
+    const errors = {};
+    rows.forEach((row, i) => {
+      const error = markError(row);
+      if (error) errors[i] = error;
+    });
+    return errors;
+  }, [rows]);
   const fileInputRef = useRef(null);
 
   // Load persisted course selection on mount
@@ -58,8 +83,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
 
     setTestId("");
     setRows([]);
-    setRowErrors({});
-    setSaveMessage("");
+        setSaveMessage("");
     setTestMenuOpen(false);
 
     fetchTests(course, mitraCentre)
@@ -134,8 +158,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
       return;
     }
     setRows([{ subject: "", marksObtained: "", totalMarks: "" }]);
-    setRowErrors({});
-  };
+      };
 
   const uploadReady = Boolean(course && testType && testId && studentId);
 
@@ -156,29 +179,6 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
     const nextValue = String(value).trim();
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: nextValue } : row)));
 
-    // Validate marks
-    const obtained = field === "marksObtained" ? Number(nextValue) || 0 : Number(rows[index]?.marksObtained) || 0;
-    const total = field === "totalMarks" ? Number(nextValue) || 0 : Number(rows[index]?.totalMarks) || 0;
-
-    let error = null;
-
-    if (obtained < 0 || total < 0) {
-      error = "Marks cannot be negative";
-    } else if (total === 0) {
-      error = "Total marks cannot be 0";
-    } else if (obtained > total) {
-      error = "Marks obtained cannot exceed total marks";
-    }
-
-    if (error) {
-      setRowErrors((prev) => ({ ...prev, [index]: error }));
-    } else {
-      setRowErrors((prev) => {
-        const next = { ...prev };
-        delete next[index];
-        return next;
-      });
-    }
   };
 
   const handleSave = async () => {
@@ -254,6 +254,22 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
     }
   };
 
+  // Why Save is switched off, so the SATHEE MITRA knows what to do.
+  const firstRowError = Object.entries(rowErrors)[0];
+  const saveBlocker = !testType
+    ? "Choose the test type at the top."
+    : !testId
+      ? newTestName.trim()
+        ? `Tap "+ Add" next to "${newTestName.trim()}" to create the test, then Save.`
+        : "Choose the test at the top (\"Select test\"), or type a new test name and tap \"+ Add\"."
+      : !studentId
+        ? "Choose the student."
+        : !rows.length
+          ? "Tap \"Manual Entry\" to type the marks."
+          : firstRowError
+            ? `${rows[firstRowError[0]]?.subject || "A subject"}: ${firstRowError[1]}.`
+            : "";
+
   return (
     <div className="rounded-3xl border border-slate-200 bg-slate-50 p-6 space-y-6">
       <h2 className="text-lg font-semibold text-slate-900">Test Marks</h2>
@@ -267,8 +283,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
             setNewTestName("");
             setTestId("");
             setRows([]);
-            setRowErrors({});
-            setSaveMessage("");
+                        setSaveMessage("");
             setTestMenuOpen(false);
           }}
         >
@@ -288,8 +303,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
             setNewTestName("");
             setTestId("");
             setRows([]);
-            setRowErrors({});
-            setSaveMessage("");
+                        setSaveMessage("");
             setTestMenuOpen(false);
           }}
         >
@@ -322,9 +336,8 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
                       className="flex-1 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
                       onClick={() => {
                         setTestId(String(t.id));
-                        setRows([]);
-                        setRowErrors({});
-                        setSaveMessage("");
+                        // Keep marks already typed: picking the test last is common.
+                                                setSaveMessage("");
                         setTestMenuOpen(false);
                       }}
                     >
@@ -369,8 +382,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
           setStudentId(e.target.value);
           setNewTestName("");
           setRows([]);
-          setRowErrors({});
-          setSaveMessage("");
+                    setSaveMessage("");
           setTestMenuOpen(false);
         }}
         disabled={!course || !testType}
@@ -427,7 +439,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!testId || !studentId || !rows.length || saving || Object.keys(rowErrors).length > 0) return;
+            if (saveBlocker || saving) return;
             handleSave();
           }}
           className="space-y-4"
@@ -454,9 +466,11 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
               const marksObtained = Number(row.marksObtained) || 0;
               const totalMarks = Number(row.totalMarks) || 0;
               const percentage = totalMarks > 0 ? ((marksObtained / totalMarks) * 100).toFixed(1) : "—";
-              const hasError = rowErrors[i];
-              const isMarksExceeded = marksObtained > totalMarks && totalMarks > 0;
-              const isTotalZero = totalMarks === 0;
+              // Untouched rows aren't shown in red; the note under Save still says what's missing.
+              const touched = String(row.marksObtained ?? "") !== "" || String(row.totalMarks ?? "") !== "";
+              const hasError = touched ? rowErrors[i] : undefined;
+              const isMarksExceeded = Boolean(hasError) && /gained|numbers/i.test(hasError);
+              const isTotalZero = Boolean(hasError) && /total/i.test(hasError) && !isMarksExceeded;
               const isInvalid = hasError !== undefined;
 
               return (
@@ -469,7 +483,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
                       </label>
                       <input
                         type="number"
-                        min="0"
+                        inputMode="decimal"
                         step="any"
                         onWheel={(e) => e.target.blur()}
                         className={`mt-1 w-full bg-transparent text-lg font-semibold focus:outline-none ${isMarksExceeded ? "text-red-700" : "text-slate-900"}`}
@@ -484,6 +498,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
                       </label>
                       <input
                         type="number"
+                        inputMode="decimal"
                         min="0"
                         step="any"
                         className={`mt-1 w-full bg-transparent text-lg font-semibold focus:outline-none ${isTotalZero ? "text-red-700" : "text-slate-900"}`}
@@ -541,10 +556,15 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
       <button
         className="w-full rounded-xl bg-slate-900 py-3 text-sm font-medium text-white disabled:opacity-40"
         onClick={handleSave}
-        disabled={!testId || !studentId || !rows.length || saving || Object.keys(rowErrors).length > 0}
+        disabled={Boolean(saveBlocker) || saving}
       >
         {saving ? "Saving…" : "Save Test Marks"}
       </button>
+      {saveBlocker && rows.length ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800">
+          To save: {saveBlocker}
+        </p>
+      ) : null}
       {saveMessage && <p className="text-xs text-slate-700">{saveMessage}</p>}
     </div>
   );
