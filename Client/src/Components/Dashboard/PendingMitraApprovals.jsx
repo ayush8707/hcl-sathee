@@ -1,79 +1,183 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, Clock } from "lucide-react";
-import { fetchMitraAttendanceRange } from "../../services/mitraAttendance";
-import { matchesPortalCentre } from "../../utils/portalMapping";
-
-const WINDOW_MS = 24 * 60 * 60 * 1000;
-
-const isoDate = (date) => {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-};
+import { useState } from "react";
+import { ArrowRight, Check, CheckCheck, Clock, Hourglass, Loader2, UserCheck } from "lucide-react";
+import { approveMitraAttendance } from "../../services/mitraAttendance";
+import { approveVishistAttendance } from "../../services/vishistAttendance";
+import { APPROVALS_CHANGED, usePendingApprovals } from "../../hooks/usePendingApprovals";
 
 const formatLeft = (ms) => {
   const hours = Math.floor(ms / 3600000);
   const minutes = Math.floor((ms % 3600000) / 60000);
   return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
 };
+const time = (value) =>
+  value ? new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : "—";
+const day = (iso) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+
+function Photo({ url, alt }) {
+  if (!url) return <span className="h-11 w-11 shrink-0 rounded-lg bg-slate-100" />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="shrink-0">
+      <img src={url} alt={alt} className="h-11 w-11 rounded-lg object-cover ring-1 ring-slate-200" />
+    </a>
+  );
+}
 
 /**
- * Admin reminder: SATHEE MITRA days at this centre (checked in and out) that
- * still need approval. They can only be approved within 24 hours of check-out.
+ * Admin reminder: everything at this centre that is waiting for the admin's
+ * approval, approvable right here.
+ *  - SATHEE MITRA days (checked in and out): within 24 hours of check-out,
+ *    after that they can't be approved, so the most urgent come first.
+ *  - SATHEE MITRAs checked in but not out yet (shown, approved later).
+ *  - SATHEE Vishist visits recorded as "came".
  */
 export function PendingMitraApprovals({ portalName, onReview }) {
-  const [pending, setPending] = useState(null);
+  const { ready, waiting, vishist, count, loaded } = usePendingApprovals(portalName);
+  const [busy, setBusy] = useState(null); // key being approved, or "all"
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    const now = new Date();
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    fetchMitraAttendanceRange(isoDate(yesterday), isoDate(now))
-      .then((records) => {
-        if (!active) return;
-        const checkedAt = Date.now();
-        const open = records
-          .filter((r) => matchesPortalCentre(r.centre, portalName))
-          // Ready to approve = checked in and out; the window starts at check-out.
-          .filter((r) => r.arrivalTime && r.departureTime && !r.approved)
-          .map((r) => ({ ...r, msLeft: WINDOW_MS - (checkedAt - new Date(r.departureTime).getTime()) }))
-          .filter((r) => r.msLeft > 0)
-          .sort((a, b) => a.msLeft - b.msLeft);
-        setPending(open);
-      })
-      .catch(() => active && setPending([]));
-    return () => {
-      active = false;
-    };
-  }, [portalName]);
+  const changed = () => window.dispatchEvent(new Event(APPROVALS_CHANGED));
 
-  if (!pending?.length) return null;
+  const approveOne = async (item) => {
+    if (item.kind === "mitra") await approveMitraAttendance(item.record.userId, item.record.date);
+    else await approveVishistAttendance(item.record.id);
+  };
+
+  const items = [
+    ...ready.map((record) => ({ kind: "mitra", key: `m-${record.userId}-${record.date}`, record })),
+    ...vishist.map((record) => ({ kind: "vishist", key: `v-${record.id}`, record })),
+  ];
+
+  const approve = async (list, label) => {
+    setError("");
+    setDone("");
+    setBusy(list.length > 1 ? "all" : list[0].key);
+    let ok = 0;
+    for (const item of list) {
+      try {
+        await approveOne(item);
+        ok += 1;
+      } catch (err) {
+        setError(err?.response?.data?.message || "An approval didn't go through. Please try again.");
+        break;
+      }
+    }
+    setBusy(null);
+    if (ok) setDone(label || `Approved ${ok}.`);
+    changed();
+  };
+
+  if (!loaded || (!count && !waiting.length && !done)) return null;
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-          <Clock size={20} />
-        </span>
-        <div>
-          <p className="text-base font-semibold text-amber-900">
-            {pending.length} SATHEE MITRA attendance{pending.length === 1 ? "" : "s"} waiting for approval
-          </p>
-          <p className="text-sm text-amber-800">
-            {pending.map((r) => r.name || "SATHEE MITRA").slice(0, 3).join(", ")}
-            {pending.length > 3 ? ` and ${pending.length - 3} more` : ""}. The first expires in{" "}
-            <b>{formatLeft(pending[0].msLeft)}</b>.
-          </p>
+    <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <Clock size={20} />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-amber-900">
+              {count
+                ? `${count} attendance${count === 1 ? "" : "s"} waiting for your approval`
+                : "Nothing to approve right now"}
+            </h3>
+            {ready.length ? (
+              <p className="text-sm text-amber-800">
+                SATHEE MITRA days can only be approved within 24 hours of check-out. The first one closes in{" "}
+                <b>{formatLeft(ready[0].msLeft)}</b>.
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {items.length > 1 ? (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => approve(items, `Approved all ${items.length}.`)}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {busy === "all" ? <Loader2 size={16} className="animate-spin" /> : <CheckCheck size={16} />}
+              Approve all {items.length}
+            </button>
+          ) : null}
+          {onReview ? (
+            <button
+              type="button"
+              onClick={onReview}
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              Attendance Record <ArrowRight size={15} />
+            </button>
+          ) : null}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onReview}
-        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700"
-      >
-        Review now
-        <ArrowRight size={16} />
-      </button>
-    </div>
+
+      {error ? <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{error}</p> : null}
+      {done ? <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">{done}</p> : null}
+
+      {items.length || waiting.length ? (
+        <ul className="mt-4 divide-y divide-amber-100 overflow-hidden rounded-xl bg-white ring-1 ring-amber-200">
+          {items.map((item) => {
+            const r = item.record;
+            const isMitra = item.kind === "mitra";
+            return (
+              <li key={item.key} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                {isMitra ? (
+                  <div className="flex gap-1.5">
+                    <Photo url={r.arrivalPhotoUrl} alt={`${r.name} check-in`} />
+                    <Photo url={r.departurePhotoUrl} alt={`${r.name} check-out`} />
+                  </div>
+                ) : (
+                  <Photo url={r.photoUrl} alt={`${r.vishistName} visit`} />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {isMitra ? r.name || "SATHEE MITRA" : r.vishistName || r.teacherName || "SATHEE Vishist"}
+                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                      {isMitra ? "SATHEE MITRA" : "SATHEE VISHIST"}
+                    </span>
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    {day(r.date)} ·{" "}
+                    {isMitra
+                      ? `In ${time(r.arrivalTime)} · Out ${time(r.departureTime)} · ${formatLeft(r.msLeft)} left`
+                      : [r.timeSlot, r.subject, r.markedByName ? `recorded by ${r.markedByName}` : ""]
+                          .filter(Boolean)
+                          .join(" · ")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => approve([item], `Approved ${isMitra ? r.name || "SATHEE MITRA" : r.vishistName || "the visit"}.`)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {busy === item.key ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Approve
+                </button>
+              </li>
+            );
+          })}
+          {waiting.map((r) => (
+            <li key={`w-${r.userId}`} className="flex flex-wrap items-center gap-3 bg-slate-50/60 px-4 py-3">
+              <Photo url={r.arrivalPhotoUrl} alt={`${r.name} check-in`} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-700">{r.name || "SATHEE MITRA"}</p>
+                <p className="text-xs text-slate-500">Checked in at {time(r.arrivalTime)} · not checked out yet</p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                <Hourglass size={14} /> Approve after check-out
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 inline-flex items-center gap-2 text-sm text-emerald-800">
+          <UserCheck size={16} /> All caught up.
+        </p>
+      )}
+    </section>
   );
 }

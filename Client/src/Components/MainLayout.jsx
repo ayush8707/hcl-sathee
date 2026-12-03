@@ -30,8 +30,22 @@ function NavButtons({
           : "hover:bg-[#fbfcfd] text-[#423333]"
       }`}
     >
-      <item.icon size={20} className="shrink-0" />
-      {!collapsed && <span className="text-left">{item.label}</span>}
+      <span className="relative shrink-0">
+        <item.icon size={20} />
+        {item.badge && collapsed ? (
+          <span className="absolute -right-1.5 -top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
+        ) : null}
+      </span>
+      {!collapsed && <span className="flex-1 text-left">{item.label}</span>}
+      {item.badge && !collapsed ? (
+        <span
+          className="ml-auto min-w-[1.5rem] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-xs font-bold text-white"
+          title={item.badgeTitle || ""}
+          aria-label={item.badgeTitle || `${item.badge} waiting`}
+        >
+          {item.badge}
+        </span>
+      ) : null}
     </button>
   ));
 }
