@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Building2, CalendarDays, CalendarRange, CalendarClock, UserRound, UsersRound, BadgeCheck } from "lucide-react";
 import { fetchCentres } from "../../services/centres";
-import { getCanonicalCentreKey, isSamePlatform } from "../../utils/portalMapping";
+import { getCanonicalCentreKey, getCentreValueFromPortal, isSamePlatform } from "../../utils/portalMapping";
 
 const DEFAULT_CENTRE_OPTIONS = [
   "HCL RAJASTHAN",
@@ -79,9 +79,14 @@ export default function TabSelector({
   const ownCentres = portalName
     ? centreOptions.filter((centre) => getCanonicalCentreKey(centre) === getCanonicalCentreKey(portalName))
     : [];
+  // A Kendra missing from the centres list still uses its own centre, so the
+  // page never ends up with an empty dropdown.
+  const portalOwnCentre = portalName ? getCentreValueFromPortal(portalName) : "";
   const portalCentres = ownCentres.length
     ? ownCentres
-    : centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName));
+    : portalOwnCentre
+      ? [portalOwnCentre]
+      : centreOptions.filter((centre) => !portalName || isSamePlatform(centre, portalName));
   const onlyCentre = portalCentres.length === 1 ? portalCentres[0] : "";
   useEffect(() => {
     if (showCentreFilter && onlyCentre && selectedCentre !== onlyCentre) setSelectedCentre?.(onlyCentre);
