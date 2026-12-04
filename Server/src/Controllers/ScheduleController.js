@@ -1,7 +1,7 @@
 const Schedule = require("../Models/Schedule");
 const { fail, ok, wrap } = require("../Utils/httpResponse");
 const {
-  isValidCentre,
+  isPortalCentre,
   matchesCentre,
   isAdminRole,
 } = require("../Utils/centreMatch");
@@ -37,7 +37,7 @@ exports.saveSchedule = wrap(
     const rows = req.body?.rows;
 
     if (!centre) return fail(res, 400, "centre is required");
-    if (!(await isValidCentre(centre))) {
+    if (!(await isPortalCentre(centre))) {
       return fail(res, 400, "Invalid centre");
     }
     if (!assertCanAccessCentre(req, centre)) {
