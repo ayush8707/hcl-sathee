@@ -43,6 +43,20 @@ const isValidCentre = async (name) => {
   return centres.some((c) => getCanonicalCentreKey(c.name) === key);
 };
 
+/**
+ * A centre that has its own portal: the HCL SATHEE states, SATHEE Barmer and
+ * every SATHEE Kendra (named "SATHEE <place>"), or any centre in the centres
+ * list. Used where a portal saves its own data (timetable, schedule), so a
+ * Kendra missing from the centres list still works.
+ */
+const isPortalCentre = async (name) => {
+  const key = getCanonicalCentreKey(name);
+  if (!key) return false;
+  if (key.startsWith("SATHEE") && key.length > "SATHEE".length) return true;
+  if (VALID_CENTRES.some((c) => getCanonicalCentreKey(c) === key)) return true;
+  return isValidCentre(name);
+};
+
 const matchesCentre = (itemCentre, userCentre) => {
   if (!userCentre) return false;
   return getCanonicalCentreKey(itemCentre) === getCanonicalCentreKey(userCentre);
@@ -137,6 +151,7 @@ const filterByUserCentre = (items, user, centreField = "centre") => {
 module.exports = {
   VALID_CENTRES,
   isValidCentre,
+  isPortalCentre,
   normalizeCentreValue,
   getCanonicalCentreKey,
   matchesCentre,

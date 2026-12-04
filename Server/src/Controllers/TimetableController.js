@@ -1,7 +1,7 @@
 const Timetable = require("../Models/Timetable");
 const { fail, ok, wrap } = require("../Utils/httpResponse");
 const {
-  getCanonicalCentreKey,
+  isPortalCentre,
   matchesCentre,
   isAdminRole,
 } = require("../Utils/centreMatch");
@@ -37,8 +37,8 @@ exports.saveTimetable = wrap(
     const kind = req.body?.kind;
 
     if (!centre) return fail(res, 400, "centre is required");
-    const key = getCanonicalCentreKey(centre);
-    if (!key || !key.startsWith("HCL")) {
+    // Every portal's centre (HCL SATHEE states, SATHEE Barmer, SATHEE Kendras).
+    if (!(await isPortalCentre(centre))) {
       return fail(res, 400, "Invalid centre");
     }
     if (!assertCanAccessCentre(req, centre)) {
