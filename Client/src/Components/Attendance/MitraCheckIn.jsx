@@ -7,6 +7,15 @@ import { getBestPosition, getCurrentPosition } from "../../utils/geolocation";
 import { flushCheckIns, queueCheckIn, queuedCheckIns, startCheckInSync } from "../../utils/offlineCheckIns";
 import SelfieCamera from "./SelfieCamera";
 
+// Laptops and computers have no GPS: their location is a guess that can be
+// kilometres off, so check-in is refused. Tell them up front to use a phone.
+const isComputer = () => {
+  if (typeof window === "undefined") return false;
+  const mobileAgent = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+  const touch = window.matchMedia?.("(pointer: coarse)").matches;
+  return !mobileAgent && !touch;
+};
+
 const formatTime = (value) =>
   value ? new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : "—";
 
@@ -216,6 +225,16 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
       <p className="mt-1 text-sm text-slate-600">
         Tap the button and take a selfie. Time and location are saved automatically.
       </p>
+
+      {isComputer() ? (
+        <p className="mx-auto mt-3 flex max-w-md items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 ring-1 ring-amber-200">
+          <MapPin size={16} className="mt-0.5 shrink-0" />
+          <span>
+            <b>Please check in from your phone.</b> Laptops and computers have no GPS, so they can&apos;t show that
+            you are at the Kendra.
+          </span>
+        </p>
+      ) : null}
 
       {queued.arrival && !record?.arrivalTime ? (
         <p className="mx-auto mt-3 inline-flex max-w-md items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
