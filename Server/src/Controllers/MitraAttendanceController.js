@@ -7,6 +7,11 @@ const { checkInTimeFor } = require("../Utils/attendanceDates");
 
 const VALID_TYPES = new Set(["arrival", "departure"]);
 
+// A location only guessed from the internet connection or Wi-Fi (laptops,
+// computers, phones with GPS off) says it may be off by hundreds of metres.
+const ROUGH_ACCURACY_M = 150;
+const roughLocation = (position) => Number(position?.accuracy) > ROUGH_ACCURACY_M;
+
 exports.getMitraAttendance = wrap(
   async (req, res) => {
     const date = (req.query.date || "").trim();
@@ -69,7 +74,9 @@ exports.uploadMitraPhoto = wrap(
         400,
         fence.reason === "no-location"
           ? "Your location is needed to check in. Turn on Location (GPS) on your phone, allow it for this website, then tap Try again."
-          : `You seem to be about ${fence.distanceM} m from the Kendra (check-in works within ${fence.radiusM} m). If you are at the Kendra, step outside or near a window for a few seconds so GPS can find you, then tap Try again.`
+          : roughLocation(position)
+            ? `This device could only guess your location roughly (about ${fence.distanceM} m from the Kendra, give or take ${position.accuracy} m). Laptops and computers have no GPS, so please check in from your phone with Location turned on.`
+            : `You seem to be about ${fence.distanceM} m from the Kendra (check-in works within ${fence.radiusM} m). If you are at the Kendra, step outside or near a window for a few seconds so GPS can find you, then tap Try again.`
       );
     }
 
