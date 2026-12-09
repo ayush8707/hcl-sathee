@@ -45,9 +45,19 @@ const getNextTestNumber = async (course, centre) => {
   return existing.length ? Math.max(...existing.map((t) => t.testNumber || 0)) + 1 : 1;
 };
 
+/** "Mid  Assessment test " -> "mid assessment test", to spot the same test typed twice. */
+const sameTestName = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
 const create = async ({ name, course, centre, testDate, createdBy = null }) => {
   const courseKey = String(course || "").trim().toUpperCase();
   if (!courseKey) throw new Error("course is required");
+
+  // The same test name again (any capitals/spaces) for this course and centre:
+  // use that test instead of creating a copy that splits the marks.
+  if (sameTestName(name)) {
+    const existing = (await findByCourse(courseKey, centre)).find((t) => sameTestName(t.name) === sameTestName(name));
+    if (existing) return { ...existing, existed: true };
+  }
 
   const centreKey = getCanonicalCentreKey(centre) || null;
   const testNumber = await getNextTestNumber(courseKey, centre);
@@ -74,4 +84,4 @@ const removeById = async (id) => {
   return data && data.length ? 1 : 0;
 };
 
-module.exports = { findByCourse, findById, getNextTestNumber, create, removeById };
+module.exports = { findByCourse, findById, getNextTestNumber, create, removeById, sameTestName };

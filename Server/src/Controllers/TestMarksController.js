@@ -42,6 +42,9 @@ exports.createTest = wrap(
       testDate,
       createdBy: req.user?.id || null,
     });
+    if (test.existed) {
+      return ok(res, 200, { test, message: `"${test.name}" already exists for ${test.course}, so it was selected.` });
+    }
     return ok(res, 201, { test });
   },
   { label: "Create Test Error", message: "Failed to create test" }
