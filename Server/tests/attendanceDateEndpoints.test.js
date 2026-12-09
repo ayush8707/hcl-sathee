@@ -9,7 +9,7 @@ stub("Models/Student", { findByIds: async (ids) => ids.map((id) => ({ id, name: 
 stub("Models/DailySubjectAttendance", { upsert: async (r) => r });
 stub("Utils/recomputeSubjectAttendance", { recomputeSubjectAttendance: async () => ({}) });
 const saves = [];
-stub("Models/MitraAttendance", { upsertCheckIn: async (r) => (saves.push(r), { ...r }) });
+stub("Models/MitraAttendance", { findOpenCheckout: async () => null, upsertCheckIn: async (r) => (saves.push(r), { ...r }) });
 stub("Models/User", { findById: async () => ({ id: 7, name: "Asha", email: "a@x", centre: "HCL UTTAR PRADESH" }) });
 const { saveDailySubjectAttendance } = require("../src/Controllers/StudentPerformanceController");
 const { uploadMitraAttendancePhoto, uploadMitraPhoto, upload } = require("../src/Controllers/MitraAttendanceController");

@@ -9,6 +9,7 @@ const CHECKS = [
   { file: "schema.sql", table: "student_id_counters", column: "kendra_id" },
   { file: "mitra_attendance_location.sql", table: "mitra_attendances", column: "departure_lat" },
   { file: "mitra_attendance_offline.sql", table: "mitra_attendances", column: "departure_sent_at" },
+  { file: "mitra_attendance_late.sql", table: "mitra_attendances", column: "departure_late" },
   { file: "sathee_vishist.sql", table: "users", column: "subject" },
   { file: "class_teachers.sql", table: "timetables", column: "weeks" },
   { file: "class_teachers.sql", table: "vishist_attendances", column: "teacher_name" },
