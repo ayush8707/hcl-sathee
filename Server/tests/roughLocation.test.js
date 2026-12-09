@@ -20,16 +20,22 @@ const mitra = { id: 7, role: "SATHEE MITRA", centre: "HCL JHARKHAND" };
 const at = (metresNorth, accuracy) => ({ latitude: String(22.570083 + metresNorth / 111320), longitude: "86.434194", accuracy: String(accuracy) });
 
 (async () => {
-  // The Jharkhand laptop: ~1.5 km away, location only guessed (accuracy 2 km).
+  // Jharkhand allows 2 km (laptop check-in, admin's decision): the laptop at
+  // ~1.5 km is accepted, check-in and check-out.
   let r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "arrival", ...at(1546, 2000) } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "departure", ...at(1546, 2000) } });
+  assert.strictEqual(r.status, 200);
+  // Beyond 2 km: refused. A rough (laptop) guess says to use the phone;
+  r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "arrival", ...at(4000, 2000) } });
   assert.strictEqual(r.status, 400);
   assert.match(r.body.message, /Laptops and computers have no GPS/);
-  // A phone with real GPS that is really far away: the usual message.
-  r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "arrival", ...at(1546, 12) } });
+  // real GPS far away gets the usual message.
+  r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "arrival", ...at(4000, 12) } });
   assert.match(r.body.message, /step outside or near a window/);
   // A phone at the Kendra: accepted.
   r = await call(uploadMitraAttendancePhoto, { user: mitra, file, body: { date: indiaDate(), type: "arrival", ...at(20, 8) } });
   assert.strictEqual(r.status, 200);
-  assert.strictEqual(saves.length, 1);
+  assert.strictEqual(saves.length, 3);
   console.log("rough location tests passed");
 })().catch((e) => { console.error(e); process.exit(1); });
