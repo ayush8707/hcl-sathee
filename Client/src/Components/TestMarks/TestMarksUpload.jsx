@@ -4,6 +4,9 @@ import { fetchTests, createTest, deleteTest, saveTestMarks } from "../../service
 
 const COURSES = ["JEE", "NEET", "SSC", "CLAT", "IBPS", "ICAR", "CUET", "RRB"];
 
+/** "Mid  Assessment test " -> "mid assessment test", to spot the same name typed twice. */
+const sameTestName = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
 /** What is wrong with one subject's marks, in plain words, or null. */
 const markError = (row) => {
   const obtainedText = String(row?.marksObtained ?? "").trim();
@@ -98,8 +101,40 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
 
   const selectedStudent = courseStudents.find((s) => String(s.id) === String(studentId));
 
+  // How many students of this course already have marks in each test.
+  const studentsPerTest = useMemo(() => {
+    const counts = {};
+    for (const s of courseStudents) {
+      const ids = new Set((s.testMarks || []).map((m) => String(m.testId)));
+      for (const id of ids) counts[id] = (counts[id] || 0) + 1;
+    }
+    return counts;
+  }, [courseStudents]);
+
   const handleCreateTest = async () => {
     if (!course || !testType) return;
+    const typed = sameTestName(newTestName);
+    if (!typed) {
+      setSaveMessage('Type a name for the test, e.g. "Weekly Test 1", then tap + Add.');
+      return;
+    }
+    // Already exists (any capitals/spaces): pick it instead of making a copy.
+    const existing = tests.find((t) => sameTestName(t.name) === typed);
+    if (existing) {
+      setTestId(String(existing.id));
+      setNewTestName("");
+      setTestMenuOpen(false);
+      setSaveMessage(`"${existing.name}" already exists, so it is selected. Enter this student's marks under it.`);
+      return;
+    }
+    // A test is named after the test, not the student (each test holds every student's marks).
+    const student = students.find((st) => sameTestName(st.name) === typed);
+    if (student) {
+      setSaveMessage(
+        `"${newTestName.trim()}" is a student's name. Name the test itself (e.g. "Weekly Test 1"), create it once, then choose each student below and enter their marks under that same test.`
+      );
+      return;
+    }
     try {
       const created = await createTest({
         name: newTestName,
@@ -110,10 +145,14 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
 
       // Verify test was created with correct course and refetch to ensure consistency
       if (created && String(created.course).toUpperCase() === String(course).toUpperCase()) {
-        setTestId(created.id);
+        setTestId(String(created.id));
         setNewTestName("");
         setTestMenuOpen(false);
-        setSaveMessage("");
+        setSaveMessage(
+          created.existed
+            ? `"${created.name}" already exists, so it is selected. Enter this student's marks under it.`
+            : `Test "${created.name}" created. Choose each student and enter their marks under this test.`
+        );
 
         // Refetch tests to ensure they're properly filtered by course
         try {
@@ -342,6 +381,9 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
                       }}
                     >
                       {t.name}
+                      <span className="ml-1.5 text-xs text-slate-400">
+                        · {studentsPerTest[String(t.id)] || 0} student{studentsPerTest[String(t.id)] === 1 ? "" : "s"} marked
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -360,7 +402,7 @@ export default function TestMarksUpload({ mitraCentre = "", isCustomCentre = fal
         <div className="flex gap-2">
           <input
             className="rounded-xl border border-slate-300 bg-white p-2 text-sm text-slate-900 flex-1"
-            placeholder="New test name"
+            placeholder='New test name, e.g. "Weekly Test 1"'
             value={newTestName}
             onChange={(e) => setNewTestName(e.target.value)}
             disabled={!course}
