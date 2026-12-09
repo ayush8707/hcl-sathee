@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, CloudOff, Loader2, LogIn, LogOut, MapPin, RotateCcw } from "lucide-react";
-import { uploadMitraAttendancePhoto } from "../../services/mitraAttendance";
+import { fetchOpenCheckout, uploadMitraAttendancePhoto } from "../../services/mitraAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { compressImageForUpload } from "../../utils/compressImage";
 import { getBestPosition, getCurrentPosition } from "../../utils/geolocation";
@@ -15,6 +15,9 @@ const isComputer = () => {
   const touch = window.matchMedia?.("(pointer: coarse)").matches;
   return !mobileAgent && !touch;
 };
+
+const niceDay = (iso) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
 
 const formatTime = (value) =>
   value ? new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : "—";
@@ -39,6 +42,20 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
   const [cameraOpen, setCameraOpen] = useState(false);
   // Check-ins saved on this phone, waiting for internet: { arrival?, departure? } = time taken.
   const [queued, setQueued] = useState({});
+  // A day they checked in but forgot to check out: its check-out photo must be
+  // uploaded first (marked late), then they can check in for today.
+  const [openDay, setOpenDay] = useState(null);
+  useEffect(() => {
+    if (!profile.id) return undefined;
+    let active = true;
+    fetchOpenCheckout()
+      .then((day) => active && setOpenDay(day))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [profile.id, date]);
+  const lateDate = openDay?.date || null;
 
   const arrivalTime = record?.arrivalTime || queued.arrival;
   const departureTime = record?.departureTime || queued.departure;
@@ -106,13 +123,18 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
         email: profile.email,
         centre: profile.centre,
         centreId: profile.centre,
-        date,
+        date: item.date || date,
         type: item.type,
         file,
         position: located.position || null,
         capturedAt: item.capturedAt,
       });
       setPending(null);
+      if (item.late) {
+        setOpenDay(null);
+        setDone(`Check-out for ${niceDay(item.date)} saved (marked as late). Now check in for today.`);
+        return;
+      }
       setDone(
         item.type === "arrival"
           ? `Checked in at ${formatTime(saved.arrivalTime)}. Have a good day!`
@@ -121,12 +143,20 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
       onSaved?.(saved);
     } catch (err) {
       const status = err?.response?.status;
+      // The server says a check-out is missing from an earlier day: ask for it.
+      if (status === 409 && err.response.data?.openCheckout) {
+        setOpenDay(err.response.data.openCheckout);
+        setPending(null);
+        setError("");
+        setDone("");
+        return;
+      }
       // No answer at all: no internet. Keep it on the phone and send later.
       if (!err?.response && item.ready) {
         try {
           await queueCheckIn({
             userId: profile.id,
-            date,
+            date: item.date || date,
             type: item.type,
             file: item.ready.file,
             position: item.ready.position,
@@ -158,8 +188,10 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
   };
 
   const takePhoto = (file) => {
-    if (!file || !next) return;
-    const item = { type: next, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() };
+    if (!file || (!next && !lateDate)) return;
+    const item = lateDate
+      ? { type: "departure", date: lateDate, late: true, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() }
+      : { type: next, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() };
     setPending(item);
     send(item);
   };
@@ -179,7 +211,7 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
     setCameraOpen(true);
   };
 
-  if (!next && !pending) {
+  if (!next && !pending && !lateDate) {
     return (
       <div className="flex items-center gap-4 rounded-3xl border border-emerald-200 bg-emerald-50 px-6 py-5">
         <CheckCircle2 size={40} className="shrink-0 text-emerald-600" />
@@ -203,28 +235,41 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
   }
 
   const busy = Boolean(step);
-  const Icon = isArrival ? LogIn : LogOut;
+  const Icon = lateDate ? LogOut : isArrival ? LogIn : LogOut;
 
   return (
     <div className="rounded-3xl border border-blue-200 bg-gradient-to-b from-blue-50 to-white p-5 text-center sm:p-6">
       <input ref={fileRef} type="file" accept="image/*" capture="user" className="hidden" onChange={onPhoto} />
       <SelfieCamera
         open={cameraOpen}
-        title={isArrival ? "Check-in selfie" : "Check-out selfie"}
+        title={lateDate ? `Check-out selfie for ${niceDay(lateDate)}` : isArrival ? "Check-in selfie" : "Check-out selfie"}
         onPhoto={takePhoto}
         onClose={() => setCameraOpen(false)}
         onUsePhoneCamera={openPhoneCamera}
       />
 
-      <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">
-        {isArrival ? "Step 1 of 2" : "Step 2 of 2"}
-      </p>
-      <h3 className="mt-1 text-xl font-bold text-slate-900">
-        {isArrival ? "Arrived at the Kendra?" : `Checked in at ${formatTime(arrivalTime)}. Leaving?`}
-      </h3>
-      <p className="mt-1 text-sm text-slate-600">
-        Tap the button and take a selfie. Time and location are saved automatically.
-      </p>
+      {lateDate ? (
+        <>
+          <p className="text-sm font-semibold uppercase tracking-wide text-orange-700">First, the missing check-out</p>
+          <h3 className="mt-1 text-xl font-bold text-slate-900">You didn&apos;t check out on {niceDay(lateDate)}</h3>
+          <p className="mt-1 text-sm text-slate-600">
+            Take your check-out selfie for that day now. It is marked as late for the admin. Then you can check in for
+            today.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">
+            {isArrival ? "Step 1 of 2" : "Step 2 of 2"}
+          </p>
+          <h3 className="mt-1 text-xl font-bold text-slate-900">
+            {isArrival ? "Arrived at the Kendra?" : `Checked in at ${formatTime(arrivalTime)}. Leaving?`}
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">
+            Tap the button and take a selfie. Time and location are saved automatically.
+          </p>
+        </>
+      )}
 
       {isComputer() ? (
         <p className="mx-auto mt-3 flex max-w-md items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 ring-1 ring-amber-200">
@@ -278,11 +323,11 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
           type="button"
           onClick={openCamera}
           className={`mt-5 inline-flex w-full items-center justify-center gap-3 rounded-2xl px-6 py-5 text-xl font-bold text-white shadow-md transition sm:w-auto sm:min-w-[18rem] ${
-            isArrival ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
+            lateDate ? "bg-orange-600 hover:bg-orange-700" : isArrival ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
           }`}
         >
           <Icon size={26} />
-          {isArrival ? "Check in" : "Check out"}
+          {lateDate ? `Check out for ${niceDay(lateDate).split(",")[0]}` : isArrival ? "Check in" : "Check out"}
         </button>
       )}
 
