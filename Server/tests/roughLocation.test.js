@@ -6,7 +6,7 @@ const stub = (rel, exports) => {
 };
 const { indiaDate } = require("../src/Utils/attendanceDates");
 const saves = [];
-stub("Models/MitraAttendance", { upsertCheckIn: async (r) => (saves.push(r), { ...r }) });
+stub("Models/MitraAttendance", { findOpenCheckout: async () => null, upsertCheckIn: async (r) => (saves.push(r), { ...r }) });
 stub("Models/User", { findById: async () => ({ id: 7, name: "Jharkhand MITRA", centre: "HCL JHARKHAND" }) });
 const C = require("../src/Controllers/MitraAttendanceController");
 const uploadMitraAttendancePhoto = C.uploadMitraAttendancePhoto || C.uploadMitraPhoto || C.upload;

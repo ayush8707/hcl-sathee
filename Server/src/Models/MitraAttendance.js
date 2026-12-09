@@ -65,6 +65,8 @@ const toApiRecord = (row) => {
     // Set when a selfie saved on the phone offline reached the server later.
     arrivalSentAt: toDate(row.arrival_sent_at),
     departureSentAt: toDate(row.departure_sent_at),
+    // Check-out uploaded the next day because they forgot (see openCheckout).
+    departureLate: Boolean(row.departure_late),
     dailyAttendancePercentage: row.daily_attendance_percentage ?? 100,
     weeklyAttendancePercentage: row.weekly_attendance_percentage ?? 100,
     monthlyAttendancePercentage: row.monthly_attendance_percentage ?? 100,
@@ -203,6 +205,7 @@ const upsertCheckIn = async ({
   position = null,
   time = new Date(),
   sentAt = null,
+  late = false,
 }) => {
   const supabase = getSupabase();
   const normalizedUserId = Number(userId) || userId;
@@ -271,6 +274,7 @@ const upsertCheckIn = async ({
 
   // Always written (null when sent straight away) so a retake clears it.
   const sentPatch = { [`${type}_sent_at`]: sentAt ? sentAt.toISOString() : null };
+  if (type === "departure") sentPatch.departure_late = Boolean(late);
 
   let { data, error } = await save({ ...payload, ...locationPatch, ...sentPatch });
   if (error && isMissingColumnError(error)) {
@@ -283,7 +287,27 @@ const upsertCheckIn = async ({
   return toApiRecord(data);
 };
 
+/**
+ * The most recent earlier day (from `sinceDate`, before `today`) on which
+ * this SATHEE MITRA checked in but never checked out, or null.
+ */
+const findOpenCheckout = async (userId, sinceDate, today) => {
+  const { data, error } = await getSupabase()
+    .from(TABLE)
+    .select("*")
+    .eq("user_id", Number(userId) || userId)
+    .gte("date", sinceDate)
+    .lt("date", today)
+    .not("arrival_time", "is", null)
+    .is("departure_time", null)
+    .order("date", { ascending: false })
+    .limit(1);
+  assertNoError(error, "Failed to check for a missing check-out");
+  return data?.[0] ? toApiRecord(data[0]) : null;
+};
+
 module.exports = {
+  findOpenCheckout,
   findByDate,
   findByDateRange,
   findByUserAndDate,

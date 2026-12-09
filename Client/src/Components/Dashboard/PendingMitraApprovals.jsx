@@ -143,7 +143,7 @@ export function PendingMitraApprovals({ portalName, onReview }) {
                   <p className="text-xs text-slate-600">
                     {day(r.date)} ·{" "}
                     {isMitra
-                      ? `In ${time(r.arrivalTime)} · Out ${time(r.departureTime)} · ${formatLeft(r.msLeft)} left`
+                      ? `In ${time(r.arrivalTime)} · Out ${time(r.departureTime)}${r.departureLate ? " (uploaded late, next day)" : ""} · ${formatLeft(r.msLeft)} left`
                       : [r.timeSlot, r.subject, r.markedByName ? `recorded by ${r.markedByName}` : ""]
                           .filter(Boolean)
                           .join(" · ")}

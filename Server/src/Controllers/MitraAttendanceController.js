@@ -3,7 +3,23 @@ const User = require("../Models/User");
 const { fail, ok, wrap } = require("../Utils/httpResponse");
 const { filterByUserCentre } = require("../Utils/centreMatch");
 const { checkGeofence, parsePosition } = require("../Utils/kendraLocations");
-const { checkInTimeFor } = require("../Utils/attendanceDates");
+const { OPEN_CHECKOUT_DAYS, checkInTimeFor, indiaDate } = require("../Utils/attendanceDates");
+
+const niceDay = (iso) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** The day this SATHEE MITRA checked in but forgot to check out (last 7 days), or null. */
+const openCheckoutFor = (userId, now = new Date()) =>
+  MitraAttendance.findOpenCheckout(userId, indiaDate(now, OPEN_CHECKOUT_DAYS), indiaDate(now));
+
+/**
+ * GET /api/mitra-attendance/open-checkout: the SATHEE MITRA's own forgotten
+ * check-out, which must be uploaded before they can check in again.
+ */
+exports.getOpenCheckout = wrap(
+  async (req, res) => ok(res, { openCheckout: (await openCheckoutFor(req.user?.id)) || null }),
+  { label: "Open Checkout Error", message: "Failed to check for a missing check-out" }
+);
 
 const VALID_TYPES = new Set(["arrival", "departure"]);
 
@@ -57,10 +73,34 @@ exports.uploadMitraPhoto = wrap(
       return fail(res, 400, "Photo file is required");
     }
 
-    // A check-in saved on the phone while offline carries when the selfie was
-    // taken; otherwise it is now. Also stops check-ins for other days.
-    const when = checkInTimeFor({ date, capturedAt: req.body.capturedAt || null });
-    if (when.error) return fail(res, 400, when.error);
+    // Forgot to check out? That day's check-out is uploaded the next day
+    // (marked late, time = now), and must come before a new check-in.
+    const now = new Date();
+    const lateCheckout = type === "departure" && date < indiaDate(now);
+    let when;
+    if (lateCheckout) {
+      const open = await openCheckoutFor(userId, now);
+      if (!open || open.date !== date) {
+        return fail(res, 400, "There is no missing check-out for that day. Check out for today instead.");
+      }
+      when = { time: now };
+    } else {
+      // A check-in saved on the phone while offline carries when the selfie was
+      // taken; otherwise it is now. Also stops check-ins for other days.
+      when = checkInTimeFor({ date, capturedAt: req.body.capturedAt || null, now });
+      if (when.error) return fail(res, 400, when.error);
+      if (type === "arrival") {
+        const open = await openCheckoutFor(userId, now);
+        if (open) {
+          return fail(
+            res,
+            409,
+            `You didn't check out on ${niceDay(open.date)}. Upload your check-out photo for that day first, then check in for today.`,
+            { openCheckout: open }
+          );
+        }
+      }
+    }
 
     const dbUser = await User.findById(userId);
     const userCentre = dbUser?.centre || centre || req.user?.centre || null;
@@ -91,6 +131,7 @@ exports.uploadMitraPhoto = wrap(
       file: req.file,
       time: when.time,
       sentAt: when.sentAt || null,
+      late: lateCheckout,
       position: position ? { ...position, distanceM: fence.distanceM } : null,
       dailyAttendancePercentage,
       weeklyAttendancePercentage,

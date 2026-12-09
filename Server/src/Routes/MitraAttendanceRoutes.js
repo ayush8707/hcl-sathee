@@ -5,6 +5,7 @@ const {
   getMitraAttendance,
   uploadMitraPhoto,
   approveMitraAttendance,
+  getOpenCheckout,
 } = require("../Controllers/MitraAttendanceController");
 const {
   authenticate,
@@ -27,6 +28,7 @@ const upload = multer({
 });
 
 router.get("/", authenticate, requireAdminOrPartner, getMitraAttendance);
+router.get("/open-checkout", authenticate, requireSatheeMitra, getOpenCheckout);
 router.patch("/:userId/approve", authenticate, requireAdmin, approveMitraAttendance);
 
 router.post("/upload", authenticate, requireSatheeMitra, uploadConcurrencyLimiter, (req, res, next) => {

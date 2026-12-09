@@ -7,6 +7,20 @@ import {
   approveMitraAttendance,
 } from "../../services/mitraAttendance";
 import TableStatusRow from "../common/TableStatusRow";
+import { fetchLeaveRequests } from "../../services/leaveRequests";
+import { DAY_STATE_LABELS, isoOf, mitraDayState, summarizeMitra } from "../../utils/mitraAttendancePolicy";
+
+const DAY_STATE_STYLES = {
+  present: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  pending: "border-sky-200 bg-sky-50 text-sky-700",
+  inProgress: "border-emerald-200 bg-white text-emerald-700",
+  noCheckout: "border-orange-200 bg-orange-50 text-orange-700",
+  notApproved: "border-rose-200 bg-rose-50 text-rose-700",
+  absent: "border-rose-200 bg-rose-50 text-rose-700",
+  leave: "border-amber-200 bg-amber-50 text-amber-700",
+  off: "border-slate-200 bg-slate-50 text-slate-500",
+  future: "border-slate-200 bg-slate-50 text-slate-500",
+};
 
 const formatTime = (value) => {
   if (!value) return "—";
@@ -88,24 +102,6 @@ const getLastPeriods = (dateStr, type, count = 5) => {
     to: toInputDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
     periods,
   };
-};
-
-const getPeriodAverage = (entries, from, to, fieldKey) => {
-  const filtered = entries.filter((entry) => {
-    if (!entry.date) return false;
-    return entry.date >= from && entry.date <= to;
-  });
-
-  const values = filtered
-    .map((entry) => Number(entry[fieldKey]))
-    .filter((value) => Number.isFinite(value));
-
-  if (!values.length) {
-    return null;
-  }
-
-  const average = values.reduce((sum, value) => sum + value, 0) / values.length;
-  return Math.round(average);
 };
 
 const getYearRange = (dateStr) => {
@@ -196,6 +192,17 @@ export default function SatheeMitraAttendance({
   const [photo, setPhoto] = useState(null); // { url, title } shown full size
   // When the records were loaded; the 24-hour approval window is judged from it.
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
+  // Approved leave, so leave days don't count as absent.
+  const [leaves, setLeaves] = useState([]);
+  useEffect(() => {
+    let active = true;
+    fetchLeaveRequests()
+      .then((rows) => active && setLeaves(rows.filter((l) => String(l.status || "").toLowerCase() === "approved")))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const rows = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -270,21 +277,31 @@ export default function SatheeMitraAttendance({
     return map;
   }, [records]);
 
+  // Present = in + out + approved; % = present ÷ counted working days
+  // (see utils/mitraAttendancePolicy).
+  const policyFor = (userId) => {
+    const mitra = mitras.find((m) => String(m.id) === String(userId)) || {};
+    return {
+      availableDays: mitra.availableDays,
+      leaves: leaves.filter((l) => String(l.userId) === String(userId)),
+      joinedOn: mitra.created_at ? isoOf(new Date(mitra.created_at)) : "",
+    };
+  };
+
   const getSummary = (userId) => {
     const entries = recordsByUser[String(userId)] || [];
     if (activeTab === "daily") {
-      return entries[0] || EMPTY_RECORD;
+      const record = entries[0] || EMPTY_RECORD;
+      const { availableDays, leaves: myLeaves } = policyFor(userId);
+      const iso = selectedDate || toInputDate();
+      const dayState = mitraDayState({ record: entries[0], iso, today: isoOf(new Date()), availableDays, leaves: myLeaves, now: loadedAt });
+      return { ...record, dayState };
     }
 
     if (activeTab === "weekly" || activeTab === "monthly") {
       const periodConfig = getLastPeriods(selectedDate || toInputDate(), activeTab, 5);
       const periodSummary = periodConfig.periods.map((period) => {
-        const value = getPeriodAverage(
-          entries,
-          period.from,
-          period.to,
-          activeTab === "weekly" ? "weeklyAttendancePercentage" : "monthlyAttendancePercentage"
-        );
+        const value = summarizeMitra({ records: entries, from: period.from, to: period.to, ...policyFor(userId), now: loadedAt }).percent;
 
         const { statusKey, statusLabel } = percentStatusMeta(value);
 
@@ -519,15 +536,19 @@ export default function SatheeMitraAttendance({
                     )}
                     <td className="px-5 py-4 text-center align-middle">
                       {activeTab === "daily" ? (
-                        record.approved ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                            <Check size={12} /> Present
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${DAY_STATE_STYLES[record.dayState] || DAY_STATE_STYLES.future}`}
+                          >
+                            {record.dayState === "present" ? <Check size={12} /> : null}
+                            {DAY_STATE_LABELS[record.dayState] || "—"}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-500">
-                            —
-                          </span>
-                        )
+                          {record.departureLate ? (
+                            <span className="whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                              Late check-out
+                            </span>
+                          ) : null}
+                        </div>
                       ) : (
                         <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${record.statusKey === "excellent"
                             ? "border-emerald-200 bg-emerald-50 text-emerald-700"

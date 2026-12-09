@@ -17,6 +17,12 @@ export const fetchMitraAttendanceRange = async (from, to) => {
   return response.data.records ?? [];
 };
 
+/** The SATHEE MITRA's own forgotten check-out (to upload before checking in), or null. */
+export const fetchOpenCheckout = async () => {
+  const response = await api.get("/api/mitra-attendance/open-checkout");
+  return response.data.openCheckout || null;
+};
+
 export const approveMitraAttendance = async (userId, date) => {
   const response = await api.patch(`/api/mitra-attendance/${userId}/approve`, { date });
   return response.data.record;

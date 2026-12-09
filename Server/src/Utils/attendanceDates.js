@@ -9,6 +9,9 @@
  *    the arrival time is kept too, so the admin sees it was sent later.
  */
 const LATE_CLASS_DAYS = 2;
+// A forgotten check-out can be uploaded up to this many days later, and
+// until it is, the SATHEE MITRA can't check in again.
+const OPEN_CHECKOUT_DAYS = 7;
 const OFFLINE_WINDOW_HOURS = 24;
 const CLOCK_SKEW_MS = 5 * 60 * 1000; // phones' clocks are often a few minutes off
 const SENT_LATE_AFTER_MS = 5 * 60 * 1000;
@@ -57,4 +60,4 @@ const checkInTimeFor = ({ date, capturedAt, now = new Date() }) => {
   return now.getTime() - time.getTime() > SENT_LATE_AFTER_MS ? { time, sentAt: now } : { time };
 };
 
-module.exports = { LATE_CLASS_DAYS, OFFLINE_WINDOW_HOURS, indiaDate, classDateProblem, checkInTimeFor };
+module.exports = { LATE_CLASS_DAYS, OPEN_CHECKOUT_DAYS, OFFLINE_WINDOW_HOURS, indiaDate, classDateProblem, checkInTimeFor };

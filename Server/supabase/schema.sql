@@ -202,6 +202,7 @@ create index if not exists idx_mitra_attendance_date on mitra_attendances (date)
 -- Set when a selfie saved offline on the phone reached the server later.
 alter table mitra_attendances add column if not exists arrival_sent_at      timestamptz;
 alter table mitra_attendances add column if not exists departure_sent_at    timestamptz;
+alter table mitra_attendances add column if not exists departure_late       boolean not null default false;
 alter table mitra_attendances add column if not exists arrival_lat          double precision;
 alter table mitra_attendances add column if not exists arrival_lng          double precision;
 alter table mitra_attendances add column if not exists arrival_accuracy_m   integer;
