@@ -13,7 +13,9 @@ const KENDRA_LOCATIONS = {
   // Kendriye Vidhyalaya Khetri Nagar, Jhunjhunu: 28°04'28.9"N 75°49'23.8"E
   HCLRAJASTHAN: { lat: 28.074694, lng: 75.823278, radiusM: 200 },
   // HCL VTC SATHEE Kendra, Sohda: 22°34'12.3"N 86°26'03.1"E (updated Dec 2026)
-  HCLJHARKHAND: { lat: 22.570083, lng: 86.434194, radiusM: 200 },
+  // 2 km: the SATHEE MITRA checks in from a laptop, whose guessed location
+  // was about 1.5 km off (admin's decision, Dec 2026).
+  HCLJHARKHAND: { lat: 22.570083, lng: 86.434194, radiusM: 2000 },
   // SATHEE Kendra Malanjkhand (Balaghat): 22°03'03.9"N 80°42'58.5"E
   HCLMADHYAPRADESH: { lat: 22.051083, lng: 80.71625, radiusM: 200 },
   // Bharti Vidhya Mandir Sr. Sec. School, Shiv, Barmer
