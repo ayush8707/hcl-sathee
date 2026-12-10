@@ -64,6 +64,8 @@ export const weekdayNameFromDate = (date = new Date()) => {
 };
 
 const HOLIDAY = /^(holiday|christmas|diwali|holi|eid|dussehra|durga puja|chhath|republic day|independence day)\b/i;
+// Slots that aren't a subject class (no class attendance): tests, doubt solving.
+const NOT_A_CLASS = /\b(test ?paper|teast|weekly test|doubt|dobut|revision|mock test)\b/i;
 
 // Short subject names used in timetables -> the course subject names students have.
 const SUBJECT_ALIASES = [
@@ -71,9 +73,10 @@ const SUBJECT_ALIASES = [
   [/reason/i, ["Reasoning Ability", "General Intelligence & Reasoning", "Logical Reasoning"]],
   // "G.S." / "GS" = General Studies: SSC's General Awareness, RRB's General Science.
   [/\bg\.?\s?s\b\.?|general stud/i, ["General Awareness", "General Science"]],
-  [/\bgk\b|current affairs|general awareness|general knowledge/i, ["General Awareness", "Current Affairs & General Knowledge", "Current Affairs"]],
+  // Also with common spelling slips ("knowedge") and GK topics (history, geography).
+  [/\bgk\b|current affairs|general aw|knowl|knowed|knowd|history|geograph|polity/i, ["General Awareness", "Current Affairs & General Knowledge", "Current Affairs"]],
   [/english/i, ["English Language"]],
-  [/science/i, ["General Science"]],
+  [/scien|scince/i, ["General Science"]],
   [/computer/i, ["Computer Knowledge", "Computer Science"]],
 ];
 const COURSE_CODES = ["SSC", "RRB", "IBPS", "JEE", "NEET", "CLAT", "ICAR", "CUET"];
@@ -83,6 +86,46 @@ const courseSubjects = (course) => {
   return config ? [...config.compulsory, ...config.choice] : [];
 };
 const titleCase = (value) => value.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+
+/**
+ * The subject a cell names, as `courses`' own subject name, and the course
+ * that has it. With several subjects in one cell ("Exercise of reasoning and
+ * math") the first one mentioned counts. -> { course, subject }
+ */
+const resolveAliased = (courses, subjectText) => {
+  const matches = SUBJECT_ALIASES.map(([re, names]) => ({ at: subjectText.search(re), names }))
+    .filter((m) => m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  // No short name matched: look the subject up as written (Biology -> NEET).
+  if (!matches.length) matches.push({ names: [subjectText] });
+  for (const { names } of matches) {
+    for (const c of courses) {
+      const known = courseSubjects(c);
+      const hit = names.find((a) => known.some((k) => k.toLowerCase() === a.toLowerCase()));
+      if (hit) return { course: c, subject: known.find((k) => k.toLowerCase() === hit.toLowerCase()) };
+    }
+  }
+  return { course: courses[0], subject: subjectText };
+};
+
+/**
+ * Cells that start with the courses: "SSC/RRB-general math", "SSC/RRB--
+ * Reasoning", "JEE+NEET: Physics" (the Barmer timetable). Returns null for
+ * other styles.
+ */
+const COURSE_PREFIX = new RegExp(
+  `^((?:${COURSE_CODES.join("|")})(?:\\s*[/+,&]\\s*(?:${COURSE_CODES.join("|")}))*)\\s*(?:[-–—:]+|\\s)\\s*(.+)$`,
+  "i"
+);
+const parseCoursePrefixCell = (text) => {
+  const m = text.match(COURSE_PREFIX);
+  if (!m) return null;
+  const courses = COURSE_CODES.filter((c) => new RegExp(`\\b${c}\\b`, "i").test(m[1]));
+  const subjectText = m[2].trim();
+  if (!courses.length || !subjectText) return null;
+  const { course, subject } = resolveAliased(courses, subjectText);
+  return { course, subject, teacher: null, online: false, label: text, isBreak: false };
+};
 
 /**
  * Cells like "Quant/Maths / (SSC+RRB) SHYAM SIR", "Biology (JEE+ NEET) KOMAL
@@ -100,18 +143,7 @@ const parseScheduleCell = (text) => {
   const subjectText = m[1].replace(/[\s/]+$/, "").trim();
   if (!subjectText) return null;
 
-  const aliases = SUBJECT_ALIASES.find(([re]) => re.test(subjectText))?.[1] || [subjectText];
-  let course = courses[0];
-  let subject = subjectText;
-  for (const c of courses) {
-    const known = courseSubjects(c);
-    const hit = aliases.find((a) => known.some((k) => k.toLowerCase() === a.toLowerCase()));
-    if (hit) {
-      course = c;
-      subject = known.find((k) => k.toLowerCase() === hit.toLowerCase());
-      break;
-    }
-  }
+  const { course, subject } = resolveAliased(courses, subjectText);
   const after = m[3].trim();
   const online = /^online\b/i.test(after);
   return {
@@ -132,6 +164,12 @@ export const parseClassLabel = (raw = "") => {
 
   const scheduled = parseScheduleCell(text);
   if (scheduled) return scheduled;
+  const prefixed = parseCoursePrefixCell(text);
+  if (prefixed) {
+    const known = courseSubjects(prefixed.course).some((k) => k.toLowerCase() === String(prefixed.subject).toLowerCase());
+    if (!known && NOT_A_CLASS.test(text)) return { course: null, subject: null, label: text, isBreak: true };
+    return prefixed;
+  }
 
   const paren = text.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
   if (paren) {
