@@ -13,6 +13,7 @@ import { LowAttendanceCard } from "../../Components/Dashboard/LowAttendanceCard"
 import { PendingMitraApprovals } from "../../Components/Dashboard/PendingMitraApprovals";
 import { VishistDueCard } from "../../Components/Attendance/VishistDueCard";
 import { UnmarkedClassesCard } from "../../Components/Dashboard/UnmarkedClassesCard";
+import { MitraMonthCard } from "../../Components/Dashboard/MitraMonthCard";
 import { fetchStudentPerformance } from "../../services/studentPerformance";
 import { fetchAttendanceSummary } from "../../services/dailySubjectAttendance";
 import { fetchLeaveRequests } from "../../services/leaveRequests";
@@ -164,6 +165,9 @@ export default function AdminDashboard({
             onMarkNow={() => onNavChange(attendanceNavIndex)}
           />
         ) : null}
+
+        {/* SATHEE MITRA: their own month at a glance (tap a day for details). */}
+        {variant === "mitra" && !isCustomCentre ? <MitraMonthCard /> : null}
 
         {isAdmin && !isCustomCentre ? (
           <PendingMitraApprovals portalName={portalName} onReview={() => onNavChange(attendanceNavIndex)} />
