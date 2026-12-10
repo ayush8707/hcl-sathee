@@ -27,7 +27,41 @@ const SUBJECT_EQUIVALENTS = {
   RRB: {
     "quantitative aptitude": "Mathematics",
     "reasoning ability": "General Intelligence & Reasoning",
+    // SSC's G.S. / GK class is RRB's General Science paper.
+    "general awareness": "General Science",
   },
+};
+
+/**
+ * Batches that sit together, for listing students in a class sheet:
+ * SSC + RRB (+ IBPS) first, then JEE + NEET (+ ICAR), then any other course.
+ */
+const BATCH_GROUPS = [
+  { courses: ["SSC", "RRB", "IBPS"], label: "SSC + RRB + IBPS" },
+  { courses: ["JEE", "NEET", "ICAR"], label: "JEE + NEET + ICAR" },
+];
+
+/** { order, key, label } of the batch group a course belongs to. */
+export const batchGroupOf = (course) => {
+  const code = normalizeCourseCode(course);
+  const index = BATCH_GROUPS.findIndex((g) => g.courses.includes(code));
+  if (index >= 0) return { order: index, key: `group-${index}`, courses: BATCH_GROUPS[index].courses };
+  return { order: BATCH_GROUPS.length, key: code || "other", courses: code ? [code] : [] };
+};
+
+/** Students ordered by batch group, then by name. */
+export const sortByBatchGroup = (students = []) =>
+  [...students].sort(
+    (a, b) =>
+      batchGroupOf(a.course).order - batchGroupOf(b.course).order ||
+      String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" })
+  );
+
+/** The heading for a group, naming only the courses actually present, e.g. "SSC + RRB". */
+export const batchGroupLabel = (group, students = []) => {
+  const present = new Set(students.map((s) => normalizeCourseCode(s.course)));
+  const names = group.courses.filter((c) => present.has(c));
+  return names.length ? names.join(" + ") : "Other";
 };
 
 const norm = (value = "") => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");

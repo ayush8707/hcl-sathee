@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ImagePlus, Loader2, Save, X } from "lucide-react";
 import SelfieCamera from "./SelfieCamera";
 import { compressImageForUpload } from "../../utils/compressImage";
@@ -10,7 +10,7 @@ import {
 } from "../../services/dailySubjectAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { getClassesForDate, weekdayNameFromDate } from "../../utils/todayClasses";
-import { classSubjectFor } from "../../utils/combinedBatches";
+import { batchGroupLabel, batchGroupOf, classSubjectFor, sortByBatchGroup } from "../../utils/combinedBatches";
 import { loadScheduleForPortal } from "../../services/schedules";
 import { suggestTopic } from "../../utils/scheduleTopics";
 import { fetchVishistAttendance } from "../../services/vishistAttendance";
@@ -113,6 +113,10 @@ function ClassAttendanceTable({
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  // Several batch groups (SSC + RRB and JEE + NEET) in one class: list them
+  // under their own headings; several courses: show each student's course.
+  const hasSeveralGroups = new Set(students.map((s) => batchGroupOf(s.course).key)).size > 1;
+  const hasSeveralCourses = new Set(students.map((s) => normalizeCourseKey(s.course))).size > 1;
   const [cameraOpen, setCameraOpen] = useState(false);
   const galleryRef = useRef(null);
   const draftKey = classDraftKey({ centre, date, subject: classItem.subject, time: classItem.time });
@@ -511,9 +515,25 @@ function ClassAttendanceTable({
                 const id = String(student.id);
                 const status = statusById[id] || "";
                 const isEven = rowIndex % 2 === 0;
+                // A heading row where a new batch group starts (only when the
+                // class has more than one group, e.g. SSC + RRB and JEE + NEET).
+                const group = batchGroupOf(student.course);
+                const groupStarts =
+                  hasSeveralGroups && (rowIndex === 0 || batchGroupOf(students[rowIndex - 1].course).key !== group.key);
+                const groupStudents = groupStarts ? students.filter((s) => batchGroupOf(s.course).key === group.key) : [];
                 return (
+                  <Fragment key={`${classKey(classItem, index)}-${id}`}>
+                  {groupStarts ? (
+                    <tr className="bg-slate-100">
+                      <td colSpan={5} className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                        {batchGroupLabel(group, groupStudents)}
+                        <span className="ml-2 font-medium normal-case text-slate-500">
+                          {groupStudents.length} student{groupStudents.length === 1 ? "" : "s"}
+                        </span>
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr
-                    key={`${classKey(classItem, index)}-${id}`}
                     className={isEven ? "bg-white" : "bg-[#f8f9fb]"}
                   >
                     <td className="px-5 py-3.5 text-sm text-gray-400 tabular-nums">
@@ -521,8 +541,9 @@ function ClassAttendanceTable({
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-gray-800">
                       {student.name || "—"}
-                      {classItem.course &&
-                      normalizeCourseKey(student.course) !== normalizeCourseKey(classItem.course) ? (
+                      {(classItem.course &&
+                        normalizeCourseKey(student.course) !== normalizeCourseKey(classItem.course)) ||
+                      (!classItem.course && hasSeveralCourses) ? (
                         <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
                           {normalizeCourseKey(student.course)}
                         </span>
@@ -569,6 +590,7 @@ function ClassAttendanceTable({
                       </div>
                     </td>
                   </tr>
+                  </Fragment>
                 );
               })
             )}
@@ -889,14 +911,12 @@ export default function ClassSubjectAttendanceTables({
       ) : (
         filteredClasses.map((classItem, index) => {
           // Includes IBPS / RRB students who sit SSC classes (see combinedBatches).
-          const matched = students
-            .map((student) => ({ ...student, classSubject: classSubjectFor(student, classItem, classes) }))
-            .filter((student) => student.classSubject)
-            .sort((a, b) =>
-              String(a.name || "").localeCompare(String(b.name || ""), undefined, {
-                sensitivity: "base",
-              })
-            );
+          // Listed by batch: SSC + RRB together, JEE + NEET together, then others.
+          const matched = sortByBatchGroup(
+            students
+              .map((student) => ({ ...student, classSubject: classSubjectFor(student, classItem, classes) }))
+              .filter((student) => student.classSubject)
+          );
 
           return (
             <ClassAttendanceTable
