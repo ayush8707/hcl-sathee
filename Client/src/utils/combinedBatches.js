@@ -84,7 +84,7 @@ const subjectNameFor = (course, subject) => SUBJECT_EQUIVALENTS[course]?.[norm(s
  * "Mathematics" for an RRB student in SSC "Quantitative Aptitude"), or null.
  * `dayClasses` is every class on the timetable that day.
  */
-export const classSubjectFor = (student, classItem, dayClasses = []) => {
+const subjectMatchFor = (student, classItem, dayClasses = []) => {
   if (!norm(classItem?.subject)) return null;
 
   const classCourse = normalizeCourseCode(classItem.course);
@@ -113,3 +113,41 @@ export const classSubjectFor = (student, classItem, dayClasses = []) => {
 
   return ownSubject(student, theirName);
 };
+
+/**
+ * Subject saved for a student sitting a whole-batch class that isn't one of
+ * their subjects, e.g. "Batch: Biology" for a JEE student in
+ * "Biology (JEE+NEET)". It records the attendance without changing their own
+ * subjects' %. Same text as the server's BATCH_PREFIX.
+ */
+export const BATCH_PREFIX = "Batch: ";
+export const isBatchSubject = (subject) => String(subject || "").startsWith(BATCH_PREFIX);
+
+/**
+ * Whether a student belongs in a timetable class, and under which subject
+ * their attendance is saved (their own name for the subject, see
+ * subjectMatchFor), or null.
+ *
+ * The whole batch sits together (SSC + RRB + IBPS, JEE + NEET + ICAR), so a
+ * student of the class's batch who doesn't study the subject is listed too,
+ * saved under "Batch: <subject>", unless another class at the same time is
+ * one of their own subjects (then they are in that room instead).
+ */
+export const classSubjectFor = (student, classItem, dayClasses = []) => {
+  const own = subjectMatchFor(student, classItem, dayClasses);
+  if (own) return own;
+  if (!norm(classItem?.subject)) return null;
+
+  const classGroup = batchGroupOf(classItem.course);
+  const studentGroup = batchGroupOf(student?.course);
+  if (!classItem.course || classGroup.order >= BATCH_GROUPS.length || classGroup.key !== studentGroup.key) return null;
+
+  const busyElsewhere = dayClasses.some(
+    (other) =>
+      other !== classItem &&
+      String(other.time || "") === String(classItem.time || "") &&
+      subjectMatchFor(student, other, dayClasses)
+  );
+  return busyElsewhere ? null : `${BATCH_PREFIX}${classItem.subject}`;
+};
+

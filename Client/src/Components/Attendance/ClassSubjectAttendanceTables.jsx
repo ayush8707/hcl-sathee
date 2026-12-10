@@ -10,7 +10,7 @@ import {
 } from "../../services/dailySubjectAttendance";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { getClassesForDate, weekdayNameFromDate } from "../../utils/todayClasses";
-import { batchGroupLabel, batchGroupOf, classSubjectFor, sortByBatchGroup } from "../../utils/combinedBatches";
+import { batchGroupLabel, batchGroupOf, classSubjectFor, isBatchSubject, sortByBatchGroup } from "../../utils/combinedBatches";
 import { loadScheduleForPortal } from "../../services/schedules";
 import { suggestTopic } from "../../utils/scheduleTopics";
 import { fetchVishistAttendance } from "../../services/vishistAttendance";
@@ -546,6 +546,14 @@ function ClassAttendanceTable({
                       (!classItem.course && hasSeveralCourses) ? (
                         <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
                           {normalizeCourseKey(student.course)}
+                        </span>
+                      ) : null}
+                      {isBatchSubject(student.classSubject) ? (
+                        <span
+                          title="Sits this class with the batch; not one of their own subjects, so it doesn't change their subject attendance %"
+                          className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200"
+                        >
+                          Batch class
                         </span>
                       ) : null}
                     </td>
