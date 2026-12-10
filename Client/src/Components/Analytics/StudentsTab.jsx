@@ -5,11 +5,15 @@ import { fetchTestTypeProgress } from "../../services/testMarks";
 import { matchesPortalCentre } from "../../utils/portalMapping";
 import { average, getStudentProgressRates } from "../../utils/studentMetrics";
 import { SerialNoCell, SerialNoHeader } from "../common/tableSerial";
+import { TestTypeComparison } from "../Student/StudentPerformanceChart";
 import { tableHeadRowClass, zebraRowClass } from "./analyticsUi";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList,
   ComposedChart, Line, Legend,
 } from "recharts";
+
+// Individual view only: all three test types side by side.
+const COMPARE_VALUE = "compare";
 
 const TEST_TYPE_OPTIONS = [
   { value: "performance", label: "Performance Test (Weekly)" },
@@ -540,6 +544,7 @@ export default function StudentsTab({ portalName, isCustomCentre = false }) {
 
         return {
           id: student.id,
+          raw: student,
           name: student.name || "Student",
           studentId: student.studentId || "—",
           course: student.course || "—",
@@ -828,6 +833,7 @@ export default function StudentsTab({ portalName, isCustomCentre = false }) {
                   {TEST_TYPE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>{option.label}</option>
                   ))}
+                  <option value={COMPARE_VALUE}>Compare: Weekly vs Monthly vs Mid</option>
                 </select>
               </div>
 
@@ -867,6 +873,11 @@ export default function StudentsTab({ portalName, isCustomCentre = false }) {
                     </button>
                   </div>
 
+                  {individualTestType === COMPARE_VALUE ? (
+                    <div className="p-5">
+                      <TestTypeComparison student={student.raw} />
+                    </div>
+                  ) : (
                   <div className="space-y-0">
                     {student.tests.length === 0 ? (
                       <div className="px-5 py-6 text-sm text-slate-500">No marks available for this student and test type.</div>
@@ -892,6 +903,7 @@ export default function StudentsTab({ portalName, isCustomCentre = false }) {
                       ))
                     )}
                   </div>
+                  )}
 
                   {student.progress?.length ? (
                     <div className="space-y-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
