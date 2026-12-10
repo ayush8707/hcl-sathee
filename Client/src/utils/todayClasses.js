@@ -69,6 +69,8 @@ const HOLIDAY = /^(holiday|christmas|diwali|holi|eid|dussehra|durga puja|chhath|
 const SUBJECT_ALIASES = [
   [/quant|math/i, ["Quantitative Aptitude", "Mathematics", "Quantitative Techniques"]],
   [/reason/i, ["Reasoning Ability", "General Intelligence & Reasoning", "Logical Reasoning"]],
+  // "G.S." / "GS" = General Studies: SSC's General Awareness, RRB's General Science.
+  [/\bg\.?\s?s\b\.?|general stud/i, ["General Awareness", "General Science"]],
   [/\bgk\b|current affairs|general awareness|general knowledge/i, ["General Awareness", "Current Affairs & General Knowledge", "Current Affairs"]],
   [/english/i, ["English Language"]],
   [/science/i, ["General Science"]],

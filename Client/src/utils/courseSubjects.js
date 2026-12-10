@@ -22,12 +22,11 @@ export const COMPULSORY_COURSE_SUBJECTS = {
     "General Awareness",
     "Computer Knowledge",
   ],
+  // RRB papers have only Maths, Reasoning and General Science (G.S.).
   RRB: [
     "Mathematics",
     "General Intelligence & Reasoning",
     "General Science",
-    "General Awareness",
-    "Current Affairs",
   ],
 };
 
@@ -70,7 +69,7 @@ export const COURSE_SUBJECT_LIMITS = {
   IBPS: { total: 5 },
   ICAR: { total: 3 },
   CUET: { min: 3, max: 8 },
-  RRB: { total: 5 },
+  RRB: { total: 3 },
 };
 
 export function normalizeCourseCode(course = "") {

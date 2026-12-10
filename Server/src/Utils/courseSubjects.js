@@ -22,12 +22,11 @@ const COMPULSORY_COURSE_SUBJECTS = {
     "General Awareness",
     "Computer Knowledge",
   ],
+  // RRB papers have only Maths, Reasoning and General Science (G.S.).
   RRB: [
     "Mathematics",
     "General Intelligence & Reasoning",
     "General Science",
-    "General Awareness",
-    "Current Affairs",
   ],
 };
 
