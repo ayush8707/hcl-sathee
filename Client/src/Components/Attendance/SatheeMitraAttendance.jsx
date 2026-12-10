@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Clock, ImageOff, Check, CheckCheck, Lock, MapPin, X } from "lucide-react";
+import { CalendarDays, Clock, ImageOff, Check, CheckCheck, Lock, MapPin, X } from "lucide-react";
+import MyMonthCalendar from "./MyMonthCalendar";
 import { mapLink } from "../../utils/geolocation";
 import {
   fetchMitraAttendance,
@@ -190,6 +191,7 @@ export default function SatheeMitraAttendance({
   const [bulkApproving, setBulkApproving] = useState(false);
   const [notice, setNotice] = useState("");
   const [photo, setPhoto] = useState(null); // { url, title } shown full size
+  const [monthOf, setMonthOf] = useState(null); // SATHEE MITRA whose month calendar is open
   // When the records were loaded; the 24-hour approval window is judged from it.
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   // Approved leave, so leave days don't count as absent.
@@ -502,6 +504,13 @@ export default function SatheeMitraAttendance({
                       {mitra.email ? (
                         <div className="text-xs text-slate-500 mt-0.5">{mitra.email}</div>
                       ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setMonthOf(mitra)}
+                        className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-blue-400 hover:text-blue-700"
+                      >
+                        <CalendarDays size={13} /> Month
+                      </button>
                     </td>
                     <td className="px-5 py-4 text-sm text-gray-700 align-middle">
                       {mitra.centre || "—"}
@@ -605,6 +614,35 @@ export default function SatheeMitraAttendance({
           </tbody>
         </table>
       </div>
+
+      {monthOf ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 sm:items-center"
+          onMouseDown={(e) => e.target === e.currentTarget && setMonthOf(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${monthOf.name} month`}
+        >
+          <div className="w-full max-w-2xl">
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setMonthOf(null)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow"
+              >
+                <X size={16} /> Close
+              </button>
+            </div>
+            <MyMonthCalendar
+              userId={monthOf.id}
+              availableDays={monthOf.availableDays}
+              leaves={leaves.filter((l) => String(l.userId) === String(monthOf.id))}
+              title={`${monthOf.name}: month`}
+              subtitle="Check-in, check-out, approval and leave for each day. Tap a day for details."
+            />
+          </div>
+        </div>
+      ) : null}
 
       {photo ? (
         <div
