@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck } from "lucide-react";
 import { loadTimetableForPortal } from "../../services/timetables";
 import { fetchDailySubjectAttendance } from "../../services/dailySubjectAttendance";
 import { getClassesForDate } from "../../utils/todayClasses";
-import { classSubjectFor } from "../../utils/combinedBatches";
+import { BATCH_PREFIX, classSubjectFor } from "../../utils/combinedBatches";
 import { getCentreValueFromPortal } from "../../utils/portalMapping";
 
 const todayIso = () => {
@@ -38,13 +38,13 @@ export function UnmarkedClassesCard({ portalName, students = [], loadingStudents
         const date = todayIso();
         const marked = await Promise.all(
           withStudents.map(async ({ classItem, ids }) => {
-            const records = await fetchDailySubjectAttendance({
-              date,
-              subject: classItem.subject,
-              time: classItem.time || "",
-              centre,
-            });
-            return records.some((r) => ids.has(String(r.studentId)));
+            // Batch students' marks are saved as "Batch: <subject>".
+            const lists = await Promise.all(
+              [classItem.subject, `${BATCH_PREFIX}${classItem.subject}`].map((subject) =>
+                fetchDailySubjectAttendance({ date, subject, time: classItem.time || "", centre })
+              )
+            );
+            return lists.flat().some((r) => ids.has(String(r.studentId)));
           })
         );
         if (!active) return;

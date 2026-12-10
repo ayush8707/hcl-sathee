@@ -12,6 +12,10 @@ const {
 } = require("../Utils/centreMatch");
 const { toDateOnly } = require("../Utils/firestoreHelpers");
 const { recomputeSubjectAttendance } = require("../Utils/recomputeSubjectAttendance");
+
+// Prefix of the subject saved for a student sitting a whole-batch class that
+// isn't one of their subjects (same text as Client/src/utils/combinedBatches.js).
+const BATCH_PREFIX = "Batch: ";
 const { normalizeCourseCode, resolveEnrolledSubjects } = require("../Utils/courseSubjects");
 const { classDateProblem } = require("../Utils/attendanceDates");
 const { uploadToStorage } = require("../config/storage");
@@ -369,7 +373,14 @@ exports.saveDailySubjectAttendance = wrap(
           ? student.subjects.map((s) => String(s).trim().toLowerCase())
           : Object.keys(student.attendance || {}).map((s) => s.toLowerCase());
 
+      // A whole-batch class: a student who sits it without studying the
+      // subject (a JEE student in "Biology (JEE+NEET)") is saved as
+      // "Batch: Biology". It shows they were present but is kept out of their
+      // own subjects' attendance %.
+      const isBatchRow = rowSubject.toLowerCase() === `${BATCH_PREFIX}${subjectName}`.toLowerCase();
+
       if (
+        !isBatchRow &&
         enrolled.length > 0 &&
         !enrolled.includes(rowSubject.toLowerCase())
       ) {
@@ -398,7 +409,7 @@ exports.saveDailySubjectAttendance = wrap(
           ...photoFields,
         });
         saved.push(log);
-        touchedPairs.set(`${student.id}::${rowSubject}`, {
+        if (!isBatchRow) touchedPairs.set(`${student.id}::${rowSubject}`, {
           studentId: student.id,
           subject: rowSubject,
         });
