@@ -70,7 +70,8 @@ const shortName = (name) => {
     .join(" ");
 };
 
-function ComparisonView({ student }) {
+/** Weekly vs Monthly vs Mid for one student (also used on Progress and Analytics). */
+export function TestTypeComparison({ student }) {
   const narrow = typeof window !== "undefined" && window.innerWidth < 640;
   const { rows, present } = useMemo(
     () => buildComparison(Array.isArray(student?.testMarks) ? student.testMarks : []),
@@ -309,7 +310,7 @@ export default function StudentPerformanceChart({ student }) {
       </div>
 
       {isCompare ? (
-        <ComparisonView student={student} />
+        <TestTypeComparison student={student} />
       ) : (
       <div className="h-72 rounded-2xl border border-slate-200 bg-slate-50 p-4">
         {!chartData.length ? (
