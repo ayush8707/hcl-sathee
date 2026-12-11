@@ -509,7 +509,7 @@ export default function SatheeMitraAttendance({
                         onClick={() => setMonthOf(mitra)}
                         className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-blue-400 hover:text-blue-700"
                       >
-                        <CalendarDays size={13} /> Month
+                        <CalendarDays size={13} /> Month calendar
                       </button>
                     </td>
                     <td className="px-5 py-4 text-sm text-gray-700 align-middle">

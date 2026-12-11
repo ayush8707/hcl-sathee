@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CalendarCheck, CalendarClock, CheckCircle2, Circle, ClipboardList } from "lucide-react";
+import { CalendarCheck, CalendarClock, CalendarDays, CheckCircle2, Circle, ClipboardList } from "lucide-react";
+import MitraMonthPicker from "../../Components/Attendance/MitraMonthPicker";
 
 import { MainLayout } from "../../Components/MainLayout";
 import TabSelector from "../../Components/Attendance/TabSelector";
@@ -322,6 +323,19 @@ export default function AdminAttendance({
           matchesPortalCentre(user.centre, centreScope)
       ),
     [mitras, centreScope]
+  );
+
+  // "SATHEE MITRA month" button: this portal's SATHEE MITRAs, no filters needed.
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const portalMitras = useMemo(
+    () =>
+      mitras.filter(
+        (user) =>
+          String(user.role || "").toUpperCase() === "SATHEE MITRA" &&
+          !isVishistUser(user) &&
+          matchesPortalCentre(user.centre, portalName)
+      ),
+    [mitras, portalName]
   );
 
   const centreVishistMitras = useMemo(
@@ -819,16 +833,29 @@ export default function AdminAttendance({
               </p>
             </div>
           </div>
-          {mitraSelfUpload ? null : isAdminView ? (
-            <button
-              type="button"
-              onClick={() => navigate("/leave-requests")}
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
-            >
-              <CalendarClock size={16} className="text-slate-500" />
-              Leave Requests
-            </button>
-          ) : null}
+          {mitraSelfUpload ? null : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setMonthPickerOpen(true)}
+                className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+              >
+                <CalendarDays size={16} />
+                SATHEE MITRA month
+              </button>
+              {isAdminView ? (
+                <button
+                  type="button"
+                  onClick={() => navigate("/leave-requests")}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                >
+                  <CalendarClock size={16} className="text-slate-500" />
+                  Leave Requests
+                </button>
+              ) : null}
+            </div>
+          )}
+          {monthPickerOpen ? <MitraMonthPicker mitras={portalMitras} onClose={() => setMonthPickerOpen(false)} /> : null}
         </div>
 
         {leaveMessage ? (
