@@ -586,6 +586,30 @@ exports.getAttendanceRange = wrap(
  * getAttendanceRange (which only returns centre-wide daily totals), this
  * hands back the individual student rows so the client can group them.
  */
+/**
+ * GET /api/students/performance/attendance-history/:studentId?from&to
+ * One student's class attendance, class by class (date, time, subject,
+ * present/absent, topic). Non-admins only for students of their own centre.
+ */
+exports.getStudentAttendanceHistory = wrap(
+  async (req, res) => {
+    const studentId = String(req.params.studentId || "").trim();
+    if (!studentId) return fail(res, 400, "studentId is required");
+    const [student] = await Student.findByIds([studentId]);
+    if (!student) return fail(res, 404, "Student not found");
+    if (!assertCentreAccess(req, student.centre)) return fail(res, 403, "Access denied for this student");
+
+    const from = toDateOnly(req.query.from) || "0000-01-01";
+    const to = toDateOnly(req.query.to) || "9999-12-31";
+    const records = (await DailySubjectAttendance.findByStudentId(student.id))
+      .filter((r) => r.date >= from && r.date <= to)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.time).localeCompare(String(b.time)))
+      .map(({ id, date, time, subject, status, topic, course }) => ({ id, date, time, subject, status, topic, course }));
+    return ok(res, { student: { id: student.id, name: student.name, course: student.course, centre: student.centre }, from, to, records });
+  },
+  { label: "Student Attendance History Error", message: "Failed to load the student's attendance" }
+);
+
 exports.getAttendanceDetail = wrap(
   async (req, res) => {
     const from = toDateOnly(req.query.from);

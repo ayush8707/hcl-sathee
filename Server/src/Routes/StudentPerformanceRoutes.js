@@ -11,6 +11,7 @@ const {
   getAttendanceSummary,
   getAttendanceRange,
   getAttendanceDetail,
+  getStudentAttendanceHistory,
 } = require("../Controllers/StudentPerformanceController");
 const {
   authenticate,
@@ -44,6 +45,8 @@ router.get("/attendance-range", authenticate, requireAdminOrPartner, getAttendan
 // Raw per-student records (Kendra Report, low-attendance alert). Partners and
 // Mitras only ever get their own centre's rows; see getAttendanceDetail.
 router.get("/attendance-detail", authenticate, requireAdminOrPartner, getAttendanceDetail);
+// One student's classes, present / absent (student details -> Attendance history).
+router.get("/attendance-history/:studentId", authenticate, requireAdminOrPartner, getStudentAttendanceHistory);
 router.get("/attendance-summary", authenticate, requireAdminOrPartner, getAttendanceSummary);
 router.post(
   "/daily-attendance",
