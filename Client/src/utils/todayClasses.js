@@ -1,6 +1,7 @@
 import { WEEKDAYS } from "./availableDays";
 import { getCourseSubjectConfig } from "./courseSubjects";
 import { findWeek } from "./monthlyTimetable";
+import { batchGroupOf } from "./combinedBatches";
 
 const COURSE_HINTS = [
   "JEE",
@@ -156,8 +157,70 @@ const parseScheduleCell = (text) => {
   };
 };
 
+// Everyday words for a course: "Medical Physics" = NEET, "Banking Reasoning" = IBPS.
+const COURSE_WORDS = [
+  [/\b(medical|pcb)\b/gi, "NEET"],
+  [/\b(engineering|pcm)\b/gi, "JEE"],
+  [/\bbank(ing)?\b/gi, "IBPS"],
+  [/\brail(way)?s?\b/gi, "RRB"],
+];
+// Courses that sit as one batch (SSC + RRB + IBPS, JEE + NEET + ICAR); used
+// to work out the batch of a cell that names only a subject.
+const BATCH_COURSES = ["SSC", "RRB", "IBPS", "JEE", "NEET", "ICAR"];
+const COURSE_TOKEN = new RegExp(`\\b(${COURSE_CODES.join("|")})\\b`, "gi");
+const coursesIn = (text) => COURSE_CODES.filter((c) => new RegExp(`\\b${c}\\b`, "i").test(text));
+const isCourseSubject = (course, subject) =>
+  courseSubjects(course).some((k) => k.toLowerCase() === String(subject || "").toLowerCase());
+
+/**
+ * Makes sure a class knows its batch:
+ *  - courses named in the cell: the subject gets that course's own name,
+ *    with course words removed ("NEET - JEE Physics" -> Physics);
+ *  - no course, but the subject belongs to one batch only (Physics ->
+ *    JEE + NEET, Reasoning -> SSC + RRB + IBPS): that batch;
+ *  - a subject both batches have ("Maths" alone): marked ambiguousBatch with
+ *    each course's own subject name, so the sheet can still list students
+ *    (grouped by batch) and ask for the batch to be written.
+ */
+const settleBatch = (result, text) => {
+  if (!result || result.isBreak || !result.subject) return result;
+  const subjectText = String(result.subject)
+    .replace(COURSE_TOKEN, " ")
+    .replace(/^[\s\-–—:/+&,]+|[\s\-–—:/+&,]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!subjectText) return result;
+
+  const mentioned = coursesIn(text);
+  if (mentioned.length) {
+    if (result.course && isCourseSubject(String(result.course).toUpperCase(), result.subject)) return result;
+    const { course, subject } = resolveAliased(mentioned, subjectText);
+    return { ...result, course, subject };
+  }
+
+  const candidates = BATCH_COURSES.map((c) => resolveAliased([c], subjectText)).filter((r) =>
+    isCourseSubject(r.course, r.subject)
+  );
+  const groups = new Set(candidates.map((r) => batchGroupOf(r.course).key));
+  if (groups.size === 1) return { ...result, course: candidates[0].course, subject: candidates[0].subject };
+  if (groups.size > 1) {
+    return {
+      ...result,
+      subject: subjectText,
+      ambiguousBatch: true,
+      subjectByCourse: Object.fromEntries(candidates.map((r) => [r.course, r.subject])),
+    };
+  }
+  return result;
+};
+
 export const parseClassLabel = (raw = "") => {
-  const text = String(raw || "").trim().replace(/\s+/g, " ");
+  const original = String(raw || "").trim().replace(/\s+/g, " ");
+  const parsed = parseClassText(COURSE_WORDS.reduce((t, [re, code]) => t.replace(re, code), original));
+  return parsed.isBreak ? { ...parsed, label: original } : { ...settleBatch(parsed, parsed.label), label: original };
+};
+
+const parseClassText = (text) => {
   if (!text || isBreakLabel(text) || HOLIDAY.test(text)) {
     return { course: null, subject: null, label: text, isBreak: true };
   }
@@ -238,6 +301,7 @@ export const getClassesForDay = (timetable, dayName) => {
       label: parsed.label,
       teacher: parsed.teacher || null,
       online: Boolean(parsed.online),
+      ...(parsed.ambiguousBatch ? { ambiguousBatch: true, subjectByCourse: parsed.subjectByCourse } : {}),
     });
   }
 
