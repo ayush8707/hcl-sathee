@@ -66,7 +66,7 @@ export const weekdayNameFromDate = (date = new Date()) => {
 
 const HOLIDAY = /^(holiday|christmas|diwali|holi|eid|dussehra|durga puja|chhath|republic day|independence day)\b/i;
 // Slots that aren't a subject class (no class attendance): tests, doubt solving.
-const NOT_A_CLASS = /\b(test ?paper|teast|weekly test|doubt|dobut|revision|mock test)\b/i;
+const NOT_A_CLASS = /\b(test ?paper|teast|weekly (test|paper)|doubt|dobut|revision|mock test)\b/i;
 
 // Short subject names used in timetables -> the course subject names students have.
 const SUBJECT_ALIASES = [
@@ -159,6 +159,10 @@ const parseScheduleCell = (text) => {
 
 // Everyday words for a course: "Medical Physics" = NEET, "Banking Reasoning" = IBPS.
 const COURSE_WORDS = [
+  // Typing slips seen in timetables: "ISSC/RRB", and a course glued to the
+  // subject ("NEET/JEECHEMISTRY" -> "NEET/JEE CHEMISTRY").
+  [/\bI(SSC)\b/gi, "$1"],
+  [/\b(SSC|RRB|IBPS|JEE|NEET|ICAR|CLAT|CUET)(?=[A-Za-z]{3,})/gi, "$1 "],
   [/\b(medical|pcb)\b/gi, "NEET"],
   [/\b(engineering|pcm)\b/gi, "JEE"],
   [/\bbank(ing)?\b/gi, "IBPS"],
@@ -184,6 +188,11 @@ const isCourseSubject = (course, subject) =>
  */
 const settleBatch = (result, text) => {
   if (!result || result.isBreak || !result.subject) return result;
+  // Weekly test paper / doubt session slots aren't a subject class.
+  const resolvedCourse = result.course ? String(result.course).toUpperCase() : "";
+  if (NOT_A_CLASS.test(text) && !(resolvedCourse && isCourseSubject(resolvedCourse, result.subject))) {
+    return { course: null, subject: null, label: text, isBreak: true };
+  }
   const subjectText = String(result.subject)
     .replace(COURSE_TOKEN, " ")
     .replace(/^[\s\-–—:/+&,]+|[\s\-–—:/+&,]+$/g, "")

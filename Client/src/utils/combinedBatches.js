@@ -24,6 +24,9 @@ const JOINS = {
 // Where a course names the same subject differently from the class it joins.
 // Keys are the class's subject (lower case); values are that course's name.
 const SUBJECT_EQUIVALENTS = {
+  // A "Mathematics" class of the SSC + RRB + IBPS batch is Quant for SSC / IBPS.
+  SSC: { mathematics: "Quantitative Aptitude" },
+  IBPS: { mathematics: "Quantitative Aptitude" },
   RRB: {
     "quantitative aptitude": "Mathematics",
     "reasoning ability": "General Intelligence & Reasoning",
