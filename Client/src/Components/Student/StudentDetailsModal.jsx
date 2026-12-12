@@ -8,6 +8,7 @@ import {
 import { average, parsePercentValue } from "../../utils/studentMetrics";
 import { resolveEnrolledSubjects } from "../../utils/courseSubjects";
 import StudentAnalyticsPanel from "./StudentAnalyticsPanel";
+import StudentAttendanceHistory from "./StudentAttendanceHistory";
 
 const TEST_TYPE_OPTIONS = [
   { value: "performance", label: "Performance Test (Weekly)" },
@@ -18,6 +19,7 @@ const TEST_TYPE_OPTIONS = [
 export default function StudentDetailsModal({ student, open, onClose, onSave, readOnly = false }) {
   const [isEditing, setIsEditing] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [selectedTestType, setSelectedTestType] = useState("performance");
   const [formData, setFormData] = useState(null);
   const [error, setError] = useState("");
@@ -44,6 +46,7 @@ export default function StudentDetailsModal({ student, open, onClose, onSave, re
       setSelectedTestType("performance");
       setIsEditing(false);
       setShowAnalytics(false);
+      setShowHistory(false);
       setError("");
     }
   }, [student]);
@@ -209,10 +212,13 @@ export default function StudentDetailsModal({ student, open, onClose, onSave, re
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 24 }}>
             <button
               type="button"
-              onClick={() => setShowAnalytics(false)}
+              onClick={() => {
+                setShowAnalytics(false);
+                setShowHistory(false);
+              }}
               style={{
-                background: showAnalytics ? "#e2e8f0" : "#1e40af",
-                color: showAnalytics ? "#0f172a" : "#fff",
+                background: showAnalytics || showHistory ? "#e2e8f0" : "#1e40af",
+                color: showAnalytics || showHistory ? "#0f172a" : "#fff",
                 border: "none",
                 padding: "10px 18px",
                 borderRadius: 8,
@@ -225,10 +231,13 @@ export default function StudentDetailsModal({ student, open, onClose, onSave, re
             </button>
             <button
               type="button"
-              onClick={() => setShowAnalytics(true)}
+              onClick={() => {
+                setShowAnalytics(true);
+                setShowHistory(false);
+              }}
               style={{
-                background: showAnalytics ? "#1e40af" : "#e2e8f0",
-                color: showAnalytics ? "#fff" : "#0f172a",
+                background: showAnalytics && !showHistory ? "#1e40af" : "#e2e8f0",
+                color: showAnalytics && !showHistory ? "#fff" : "#0f172a",
                 border: "none",
                 padding: "10px 18px",
                 borderRadius: 8,
@@ -239,9 +248,32 @@ export default function StudentDetailsModal({ student, open, onClose, onSave, re
             >
               View Analytics
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowHistory(true);
+                setShowAnalytics(false);
+              }}
+              style={{
+                background: showHistory ? "#1e40af" : "#e2e8f0",
+                color: showHistory ? "#fff" : "#0f172a",
+                border: "none",
+                padding: "10px 18px",
+                borderRadius: 8,
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Attendance History
+            </button>
           </div>
 
-          {showAnalytics ? (
+          {showHistory ? (
+            <div style={{ marginBottom: 32 }}>
+              <StudentAttendanceHistory student={student} />
+            </div>
+          ) : showAnalytics ? (
             <div style={{ marginBottom: 32 }}>
               <StudentAnalyticsPanel student={formData} />
             </div>
@@ -491,10 +523,13 @@ export default function StudentDetailsModal({ student, open, onClose, onSave, re
             {error ? (
               <p style={{ color: "#b91c1c", marginBottom: 12, fontSize: 14 }}>{error}</p>
             ) : null}
-            {showAnalytics ? (
+            {showAnalytics || showHistory ? (
               <button
                 type="button"
-                onClick={() => setShowAnalytics(false)}
+                onClick={() => {
+                  setShowAnalytics(false);
+                  setShowHistory(false);
+                }}
                 style={{
                   background: "#64748b",
                   color: "#fff",
