@@ -24,6 +24,9 @@ const JOINS = {
 // Where a course names the same subject differently from the class it joins.
 // Keys are the class's subject (lower case); values are that course's name.
 const SUBJECT_EQUIVALENTS = {
+  // A "Mathematics" class of the SSC + RRB + IBPS batch is Quant for SSC / IBPS.
+  SSC: { mathematics: "Quantitative Aptitude" },
+  IBPS: { mathematics: "Quantitative Aptitude" },
   RRB: {
     "quantitative aptitude": "Mathematics",
     "reasoning ability": "General Intelligence & Reasoning",
@@ -86,6 +89,11 @@ const subjectNameFor = (course, subject) => SUBJECT_EQUIVALENTS[course]?.[norm(s
  */
 const subjectMatchFor = (student, classItem, dayClasses = []) => {
   if (!norm(classItem?.subject)) return null;
+  // "Maths" with no batch written: each course has its own name for it.
+  if (classItem.subjectByCourse) {
+    const name = classItem.subjectByCourse[normalizeCourseCode(student?.course)];
+    return name ? ownSubject(student, name) : null;
+  }
 
   const classCourse = normalizeCourseCode(classItem.course);
   const studentCourse = normalizeCourseCode(student?.course);
@@ -148,6 +156,10 @@ export const classSubjectFor = (student, classItem, dayClasses = []) => {
       String(other.time || "") === String(classItem.time || "") &&
       subjectMatchFor(student, other, dayClasses)
   );
-  return busyElsewhere ? null : `${BATCH_PREFIX}${classItem.subject}`;
+  if (busyElsewhere) return null;
+  // They study it under their own name (SSC "Reasoning Ability" in a Banking
+  // reasoning class): count it under that subject, not as a batch class.
+  const studentCourse = normalizeCourseCode(student?.course);
+  return ownSubject(student, subjectNameFor(studentCourse, classItem.subject)) || `${BATCH_PREFIX}${classItem.subject}`;
 };
 

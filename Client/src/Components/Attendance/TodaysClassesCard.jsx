@@ -152,7 +152,9 @@ export default function TodaysClassesCard({ portalName = "", isCustomCentre = fa
                     <p className="mt-0.5 text-xs text-slate-500">
                       {item.course
                         ? `Course: ${item.course}${item.teacher ? ` · ${item.teacher}` : item.online ? " · Online" : ""}`
-                        : "Course not specified — use e.g. “Mathematics - RRB” or “RRB - Mathematics”"}
+                        : item.ambiguousBatch
+                          ? `Which batch? Both batches study ${item.subject}. Write “JEE/NEET - ${item.subject}” or “SSC/RRB/IBPS - ${item.subject}” in the timetable.`
+                          : "Course not specified — use e.g. “Mathematics - RRB” or “RRB - Mathematics”"}
                     </p>
                   </div>
                   {item.time ? (
