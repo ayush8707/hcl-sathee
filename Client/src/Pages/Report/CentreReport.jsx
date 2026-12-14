@@ -93,7 +93,7 @@ const averageTestPercentage = (test) => {
  * shows a mark for a subject the student actually opted into. A subject
  * they're not enrolled in shows "Not Opted"; one they are enrolled in but
  * has no mark entered shows "—" (not "0/0", which read as a zero score).
- * Students with marks are listed first; `marked` counts them.
+ * Only students with marks in the test are listed; `marked` / `total` count them.
  */
 const buildMarksTable = (course, test, students) => {
   let subjects = [...new Set(test.marks.map((m) => m.subject))].sort();
@@ -120,12 +120,12 @@ const buildMarksTable = (course, test, students) => {
       }),
     };
   });
+  // Only students who have marks in this test are listed; the heading still
+  // says how many of the course's students that is.
   const hasMarks = (row) => marksByStudent.has(String(row.student.id));
-  const marked = rows.filter(hasMarks).length;
-  // Students with marks first, then those still to be entered.
-  rows.sort((a, b) => Number(hasMarks(b)) - Number(hasMarks(a)));
+  const markedRows = rows.filter(hasMarks);
 
-  return { test, subjects, rows, marked, total: rows.length };
+  return { test, subjects, rows: markedRows, marked: markedRows.length, total: rows.length };
 };
 
 const buildPerformanceForCourse = ({ course, students, tests, marks, period }) => {
