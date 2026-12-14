@@ -99,6 +99,26 @@ const findByCourse = async (course, centre = null) => {
   return rows;
 };
 
+/**
+ * Every mark in the given tests, whatever course/centre is written on the
+ * mark itself (a student of another course in a combined batch, or a centre
+ * spelled differently, still belongs to the test it was entered in).
+ */
+const findByTestIds = async (testIds = []) => {
+  const ids = [...new Set(testIds.map(String).filter(Boolean))];
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    rows.push(
+      ...(await selectAllRows(
+        () => getSupabase().from(TABLE).select("*").in("test_id", chunk),
+        "Failed to load test marks"
+      ))
+    );
+  }
+  return rows.map(toApiMark);
+};
+
 const deleteByTestId = async (testId) => {
   const { data, error } = await getSupabase().from(TABLE).delete().eq("test_id", testId).select("id");
   assertNoError(error, "Failed to delete test marks");
@@ -180,5 +200,6 @@ module.exports = {
   upsert,
   roundPct,
   findByCourse,
+  findByTestIds,
   deleteByTestId,
 };
