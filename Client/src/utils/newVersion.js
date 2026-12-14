@@ -31,3 +31,36 @@ export const initNewVersionReload = () => {
     if (reloadForNewVersion()) event.preventDefault();
   });
 };
+
+/**
+ * Notices a new version published while the portal is open (an admin tab can
+ * stay open for days): every few minutes, and when the tab is shown again,
+ * compare the page file the live site serves with the one running here. On a
+ * change, fire "sathee-new-version" so the app can offer Reload (no automatic
+ * reload: someone may be typing).
+ */
+const VERSION_CHECK_MS = 5 * 60 * 1000;
+const mainScriptOf = (html) => (String(html).match(/\/assets\/index-[\w-]+\.js/) || [])[0] || "";
+
+export const initVersionWatch = () => {
+  if (typeof document === "undefined") return;
+  const running = [...document.scripts].map((s) => s.getAttribute("src") || "").find((src) => /\/assets\/index-/.test(src));
+  if (!running) return; // development server: nothing to compare
+  const runningFile = mainScriptOf(running);
+  let told = false;
+  const check = async () => {
+    if (told || document.visibilityState === "hidden") return;
+    try {
+      const response = await fetch(`/?v=${Date.now()}`, { cache: "no-store" });
+      const live = mainScriptOf(await response.text());
+      if (live && live !== runningFile) {
+        told = true;
+        window.dispatchEvent(new Event("sathee-new-version"));
+      }
+    } catch {
+      // offline: try again later
+    }
+  };
+  setInterval(check, VERSION_CHECK_MS);
+  document.addEventListener("visibilitychange", check);
+};
