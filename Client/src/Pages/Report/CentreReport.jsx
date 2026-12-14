@@ -92,8 +92,8 @@ const averageTestPercentage = (test) => {
  * class where students picked different domain subjects) — but a cell only
  * shows a mark for a subject the student actually opted into. A subject
  * they're not enrolled in shows "Not Opted"; one they are enrolled in but
- * has no mark yet shows "0/0" — those mean different things and shouldn't
- * both read as a zero score.
+ * has no mark entered shows "—" (not "0/0", which read as a zero score).
+ * Students with marks are listed first; `marked` counts them.
  */
 const buildMarksTable = (course, test, students) => {
   let subjects = [...new Set(test.marks.map((m) => m.subject))].sort();
@@ -116,12 +116,16 @@ const buildMarksTable = (course, test, students) => {
       cells: subjects.map((subject) => {
         if (!enrolledSubjects.has(subject)) return "Not Opted";
         const mark = marksByStudent.get(String(student.id))?.[subject];
-        return mark ? `${mark.marksObtained}/${mark.totalMarks}` : "0/0";
+        return mark ? `${mark.marksObtained}/${mark.totalMarks}` : "—";
       }),
     };
   });
+  const hasMarks = (row) => marksByStudent.has(String(row.student.id));
+  const marked = rows.filter(hasMarks).length;
+  // Students with marks first, then those still to be entered.
+  rows.sort((a, b) => Number(hasMarks(b)) - Number(hasMarks(a)));
 
-  return { test, subjects, rows };
+  return { test, subjects, rows, marked, total: rows.length };
 };
 
 const buildPerformanceForCourse = ({ course, students, tests, marks, period }) => {
@@ -327,6 +331,9 @@ function MarksTable({ title, table }) {
             >
               {title}
               {table.test.testDate ? ` — ${table.test.testDate}` : ""}
+              <span className={`ml-2 font-normal ${table.marked < table.total ? "text-amber-700" : "text-slate-500"}`}>
+                · {table.marked} of {table.total} students have marks
+              </span>
             </th>
           </tr>
           <tr className="bg-slate-100">
