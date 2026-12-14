@@ -95,6 +95,15 @@ const averageTestPercentage = (test) => {
  * has no mark entered shows "—" (not "0/0", which read as a zero score).
  * Only students with marks in the test are listed; `marked` / `total` count them.
  */
+/** "2026-12-14T05:30:00Z" -> "2026-12-14" in the viewer's time zone. */
+const localDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 const buildMarksTable = (course, test, students, studentsById = new Map()) => {
   let subjects = [...new Set(test.marks.map((m) => m.subject))].sort();
   if (!subjects.length) {
@@ -651,7 +660,16 @@ export default function CentreReport({
       const attendanceByCourse = {};
       selectedCourses.forEach((course, index) => {
         const courseStudents = centreStudents.filter((s) => s.courseCode === course);
-        const periodTests = courseTestData[index].tests.filter((t) => inPeriod(t.testDate));
+        // A test counts in the period if it was held then, or if marks were
+        // entered in it then (a test created earlier and filled in later).
+        const enteredInPeriod = new Set(
+          courseTestData[index].marks
+            .filter((m) => [m.created_at, m.updated_at].some((d) => inPeriod(localDate(d))))
+            .map((m) => String(m.testId))
+        );
+        const periodTests = courseTestData[index].tests.filter(
+          (t) => inPeriod(t.testDate) || enteredInPeriod.has(String(t.id))
+        );
         const periodTestIds = new Set(periodTests.map((t) => String(t.id)));
         performanceByCourse[course] = buildPerformanceForCourse({
           course,

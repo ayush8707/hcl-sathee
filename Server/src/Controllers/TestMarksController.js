@@ -135,7 +135,22 @@ exports.getCourseTestMarks = wrap(
     const from = toDateOnly(req.query.from);
     const to = toDateOnly(req.query.to);
 
-    const allTests = await Test.findByCourse(course, centre);
+    // Match the test's centre by name as well as by its stored key, so a test
+    // saved with an older or differently written centre still counts. Tests
+    // saved with no centre at all count when their marks are for this centre.
+    const courseTests = await Test.findByCourse(course, null);
+    let allTests = courseTests;
+    if (centre) {
+      const own = courseTests.filter((t) => matchesCentre(t.centre, centre) || matchesCentre(t.centreKey, centre));
+      const noCentre = courseTests.filter((t) => !t.centre && !t.centreKey);
+      let unlabelled = [];
+      if (noCentre.length) {
+        const noCentreMarks = await TestSubjectMark.findByTestIds(noCentre.map((t) => t.id));
+        const ids = new Set(noCentreMarks.filter((m) => matchesCentre(m.centre, centre)).map((m) => String(m.testId)));
+        unlabelled = noCentre.filter((t) => ids.has(String(t.id)));
+      }
+      allTests = [...own, ...unlabelled];
+    }
     const tests =
       from && to
         ? allTests.filter((t) => t.testDate && t.testDate >= from && t.testDate <= to)
