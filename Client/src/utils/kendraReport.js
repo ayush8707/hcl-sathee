@@ -148,8 +148,12 @@ export const marksInRange = (courseTests, range) => {
   return result;
 };
 
+/** Tests held in a range: only tests that have marks (an empty test wasn't held). */
 export const testsInRange = (courseTests, range) =>
-  courseTests.flatMap(({ tests }) => tests.filter((t) => inRange(t.testDate, range)));
+  courseTests.flatMap(({ tests, marks = [] }) => {
+    const marked = new Set(marks.map((m) => String(m.testId)));
+    return tests.filter((t) => inRange(t.testDate, range) && marked.has(String(t.id)));
+  });
 
 /**
  * Per-student attendance for a range. A student's % uses only the days their

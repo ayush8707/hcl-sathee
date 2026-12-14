@@ -136,15 +136,19 @@ const buildPerformanceForCourse = ({ course, students, tests, marks, period }) =
     const testMarks = marksByTestId.get(String(test.id)) || [];
     return { ...test, testType: testMarks[0]?.testType || "performance", marks: testMarks };
   });
+  // A test nobody has entered marks in (e.g. created by "+ Add" and never
+  // used) isn't a test with zero scores: list it by name, don't chart it.
+  const byDate = (a, b) => String(a.testDate).localeCompare(String(b.testDate)) || Number(a.id) - Number(b.id);
+  const withMarks = testsWithType.filter((t) => t.marks.length);
+  const emptyTests = testsWithType.filter((t) => !t.marks.length).sort(byDate).map((t) => t.name || "Unnamed test");
 
-  const performanceTests = testsWithType
+  // The latest four performance tests that have marks.
+  const performanceTests = withMarks
     .filter((t) => t.testType === "performance")
-    .sort((a, b) => String(a.testDate).localeCompare(String(b.testDate)))
-    .slice(0, 4);
+    .sort(byDate)
+    .slice(-4);
 
-  const preMidTests = testsWithType
-    .filter((t) => t.testType === "pre-mid")
-    .sort((a, b) => String(a.testDate).localeCompare(String(b.testDate)));
+  const preMidTests = withMarks.filter((t) => t.testType === "pre-mid").sort(byDate);
 
   const trend = [
     ...performanceTests.map((test, index) => ({
@@ -163,6 +167,7 @@ const buildPerformanceForCourse = ({ course, students, tests, marks, period }) =
     performance: performanceTests.map((test) => buildMarksTable(course, test, students)),
     preMid: period === "monthly" ? preMidTests.map((test) => buildMarksTable(course, test, students)) : [],
     trend,
+    emptyTests,
   };
 };
 
@@ -964,6 +969,11 @@ export default function CentreReport({
                   <h4 className="text-base font-semibold text-blue-700">{course}</h4>
 
                   <TrendChart title="Average Score Trend" data={report.performanceByCourse[course].trend} />
+                  {report.performanceByCourse[course].emptyTests?.length ? (
+                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+                      No marks entered yet in: {report.performanceByCourse[course].emptyTests.join(", ")}.
+                    </p>
+                  ) : null}
 
                   <p className="mt-3 text-sm font-semibold text-slate-600">Performance Test</p>
                   {report.performanceByCourse[course].performance.length === 0 ? (
