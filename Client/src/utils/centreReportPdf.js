@@ -178,7 +178,8 @@ const addLineChart = (doc, y, { title, data }) => {
 const marksTables = (doc, y, tables, fallbackLabel) => {
   tables.forEach((table, index) => {
     const label = table.test.name || `${fallbackLabel} ${index + 1}`;
-    y = addLabel(doc, table.test.testDate ? `${label} — ${table.test.testDate}` : label, y);
+    const counted = table.total != null ? ` · ${table.marked} of ${table.total} students have marks` : "";
+    y = addLabel(doc, `${table.test.testDate ? `${label} — ${table.test.testDate}` : label}${counted}`, y);
     y = addTable(doc, y, {
       head: ["Student", ...table.subjects],
       body: table.rows.map((row) => [row.student.name, ...row.cells]),
