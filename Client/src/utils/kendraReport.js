@@ -3,8 +3,9 @@
 // the same numbers.
 
 export const PERIOD_TYPES = [
-  { value: "weekly", label: "This week" },
   { value: "monthly", label: "Month" },
+  { value: "lastweek", label: "Last week" },
+  { value: "weekly", label: "This week" },
   { value: "yearly", label: "Year (Jan–Dec)" },
   { value: "academic", label: "Academic year (Apr–Mar)" },
 ];
@@ -85,7 +86,11 @@ export const buildPeriod = ({ type, month, year, academicStart }, today = new Da
       groupBy: "month",
     };
   }
-  const current = weekRange(today);
+  // "Last week": the full Monday–Sunday week before this one (this week is
+  // still empty on a Monday).
+  const anchor = new Date(today);
+  if (type === "lastweek") anchor.setDate(anchor.getDate() - 7);
+  const current = weekRange(anchor);
   const prevAnchor = new Date(current.monday);
   prevAnchor.setDate(prevAnchor.getDate() - 7);
   const previous = weekRange(prevAnchor);

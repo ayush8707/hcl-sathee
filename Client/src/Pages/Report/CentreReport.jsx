@@ -555,7 +555,8 @@ export default function CentreReport({
   onLogout,
   roleLabel,
 }) {
-  const [periodType, setPeriodType] = useState("weekly");
+  // Month by default: on a Monday "this week" has nothing in it yet.
+  const [periodType, setPeriodType] = useState("monthly");
   const [month, setMonth] = useState(() => currentMonthValue());
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [academicStart, setAcademicStart] = useState(() => currentAcademicStart());
@@ -585,6 +586,8 @@ export default function CentreReport({
     setError("");
     try {
       const period = buildPeriod({ type: periodType, month, year, academicStart });
+      // "Last week" is laid out like a week report.
+      const reportPeriod = periodType === "lastweek" ? "weekly" : periodType;
       const range = { from: period.from, to: period.to };
       const isYear = period.groupBy === "month";
 
@@ -629,7 +632,7 @@ export default function CentreReport({
           students: courseStudents,
           tests: periodTests,
           marks: courseTestData[index].marks.filter((m) => periodTestIds.has(String(m.testId))),
-          period: periodType,
+          period: reportPeriod,
         });
         attendanceByCourse[course] = isYear
           ? { rows: [], trend: [] }
@@ -664,7 +667,7 @@ export default function CentreReport({
       const emptyCourses = orderedCourses.filter((course) => !studentCourses.has(course));
 
       setReport({
-        period: periodType,
+        period: reportPeriod,
         periodInfo: period,
         isYear,
         courses: activeCourses,
@@ -686,6 +689,16 @@ export default function CentreReport({
       setLoading(false);
     }
   };
+
+  // Build the report as soon as the page opens (this month, all courses), so
+  // it never looks empty; the filters and Go change it afterwards.
+  const autoBuilt = useRef(false);
+  useEffect(() => {
+    if (autoBuilt.current) return;
+    autoBuilt.current = true;
+    Promise.resolve().then(handleGo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDownloadPdf = async () => {
     if (!report) return;
