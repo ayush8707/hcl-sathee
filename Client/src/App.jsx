@@ -4,6 +4,7 @@ import { LayoutDashboard, CalendarDays, TrendingUp, Users, IdCard, Megaphone, Us
 
 import Authentication from "./Pages/Auth/Authentication";
 import AppErrorBoundary from "./Components/AppErrorBoundary";
+import NewVersionBar from "./Components/NewVersionBar";
 import { usePendingApprovals } from "./hooks/usePendingApprovals";
 const CreatePassword = lazy(() => import("./Components/Auth/CreatePassword"));
 const ForgetPassword = lazy(() => import("./Components/Auth/ForgetPassword"));
@@ -596,6 +597,7 @@ const App = () => (
       <Suspense fallback={<PageLoading />}>
         <AppContent />
       </Suspense>
+      <NewVersionBar />
     </AppErrorBoundary>
   </BrowserRouter>
 );
