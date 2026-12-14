@@ -95,7 +95,7 @@ const averageTestPercentage = (test) => {
  * has no mark entered shows "—" (not "0/0", which read as a zero score).
  * Only students with marks in the test are listed; `marked` / `total` count them.
  */
-const buildMarksTable = (course, test, students) => {
+const buildMarksTable = (course, test, students, studentsById = new Map()) => {
   let subjects = [...new Set(test.marks.map((m) => m.subject))].sort();
   if (!subjects.length) {
     const config = getCourseSubjectConfig(course);
@@ -109,26 +109,41 @@ const buildMarksTable = (course, test, students) => {
     marksByStudent.get(key)[mark.subject] = mark;
   }
 
-  const rows = students.map((student) => {
+  // Everyone with a mark in this test is listed: the course's students first,
+  // then anyone else the marks were entered for (a combined-batch student of
+  // another course, or one whose centre/course is written differently).
+  const listed = [...students];
+  const listedIds = new Set(students.map((s) => String(s.id)));
+  for (const id of marksByStudent.keys()) {
+    if (listedIds.has(id)) continue;
+    const student = studentsById.get(id);
+    if (!student) continue; // student record deleted
+    listed.push(student);
+    listedIds.add(id);
+  }
+
+  const rows = listed.map((student) => {
     const enrolledSubjects = new Set(resolveEnrolledSubjects(course, student.subjects));
+    const studentMarks = marksByStudent.get(String(student.id)) || {};
     return {
       student,
       cells: subjects.map((subject) => {
-        if (!enrolledSubjects.has(subject)) return "Not Opted";
-        const mark = marksByStudent.get(String(student.id))?.[subject];
-        return mark ? `${mark.marksObtained}/${mark.totalMarks}` : "—";
+        const mark = studentMarks[subject];
+        // A mark that was entered is always shown.
+        if (mark) return `${mark.marksObtained}/${mark.totalMarks}`;
+        return enrolledSubjects.has(subject) ? "—" : "Not Opted";
       }),
     };
   });
   // Only students who have marks in this test are listed; the heading still
   // says how many of the course's students that is.
-  const hasMarks = (row) => marksByStudent.has(String(row.student.id));
-  const markedRows = rows.filter(hasMarks);
+  const markedRows = rows.filter((row) => marksByStudent.has(String(row.student.id)));
+  const total = new Set([...students.map((s) => String(s.id)), ...markedRows.map((r) => String(r.student.id))]).size;
 
-  return { test, subjects, rows: markedRows, marked: markedRows.length, total: rows.length };
+  return { test, subjects, rows: markedRows, marked: markedRows.length, total };
 };
 
-const buildPerformanceForCourse = ({ course, students, tests, marks, period }) => {
+const buildPerformanceForCourse = ({ course, students, tests, marks, studentsById }) => {
   const marksByTestId = new Map();
   for (const mark of marks) {
     const key = String(mark.testId);
@@ -146,30 +161,28 @@ const buildPerformanceForCourse = ({ course, students, tests, marks, period }) =
   const withMarks = testsWithType.filter((t) => t.marks.length);
   const emptyTests = testsWithType.filter((t) => !t.marks.length).sort(byDate).map((t) => t.name || "Unnamed test");
 
-  // The latest four performance tests that have marks.
-  const performanceTests = withMarks
-    .filter((t) => t.testType === "performance")
-    .sort(byDate)
-    .slice(-4);
+  // Every test with marks in the period is shown, so no entered marks are
+  // hidden. Tests of an unknown type are treated as performance tests.
+  const typeOf = (t) => (["pre-mid", "mid"].includes(t.testType) ? t.testType : "performance");
+  const performanceTests = withMarks.filter((t) => typeOf(t) === "performance").sort(byDate);
+  const preMidTests = withMarks.filter((t) => typeOf(t) === "pre-mid").sort(byDate);
+  const midTests = withMarks.filter((t) => typeOf(t) === "mid").sort(byDate);
 
-  const preMidTests = withMarks.filter((t) => t.testType === "pre-mid").sort(byDate);
-
+  const point = (fallback) => (test, index) => ({
+    label: test.name || fallback(index),
+    percentage: averageTestPercentage(test) ?? 0,
+  });
   const trend = [
-    ...performanceTests.map((test, index) => ({
-      label: test.name || `Week ${index + 1}`,
-      percentage: averageTestPercentage(test) ?? 0,
-    })),
-    ...(period === "monthly"
-      ? preMidTests.map((test) => ({
-          label: test.name || "Pre-Mid",
-          percentage: averageTestPercentage(test) ?? 0,
-        }))
-      : []),
+    ...performanceTests.map(point((i) => `Week ${i + 1}`)),
+    ...preMidTests.map(point(() => "Pre-Mid")),
+    ...midTests.map(point(() => "Mid")),
   ];
 
+  const table = (test) => buildMarksTable(course, test, students, studentsById);
   return {
-    performance: performanceTests.map((test) => buildMarksTable(course, test, students)),
-    preMid: period === "monthly" ? preMidTests.map((test) => buildMarksTable(course, test, students)) : [],
+    performance: performanceTests.map(table),
+    preMid: preMidTests.map(table),
+    mid: midTests.map(table),
     trend,
     emptyTests,
   };
@@ -632,6 +645,7 @@ export default function CentreReport({
         .map((s) => ({ ...s, courseCode: normalizeCourseCode(s.course) }))
         .filter((s) => selectedCourses.includes(s.courseCode));
 
+      const studentsById = new Map(allStudents.map((s) => [String(s.id), s]));
       const inPeriod = (date) => Boolean(date) && date >= range.from && date <= range.to;
       const performanceByCourse = {};
       const attendanceByCourse = {};
@@ -644,7 +658,7 @@ export default function CentreReport({
           students: courseStudents,
           tests: periodTests,
           marks: courseTestData[index].marks.filter((m) => periodTestIds.has(String(m.testId))),
-          period: reportPeriod,
+          studentsById,
         });
         attendanceByCourse[course] = isYear
           ? { rows: [], trend: [] }
@@ -993,7 +1007,7 @@ export default function CentreReport({
                     ))
                   )}
 
-                  {report.period === "monthly" ? (
+                  {report.period === "monthly" || report.performanceByCourse[course].preMid.length ? (
                     <>
                       <p className="mt-5 text-sm font-semibold text-slate-600">Pre-Mid Test</p>
                       {report.performanceByCourse[course].preMid.length === 0 ? (
@@ -1005,6 +1019,15 @@ export default function CentreReport({
                           <MarksTable key={table.test.id} title={table.test.name || "Pre-Mid Test"} table={table} />
                         ))
                       )}
+                    </>
+                  ) : null}
+
+                  {report.performanceByCourse[course].mid?.length ? (
+                    <>
+                      <p className="mt-5 text-sm font-semibold text-slate-600">Mid Test</p>
+                      {report.performanceByCourse[course].mid.map((table) => (
+                        <MarksTable key={table.test.id} title={table.test.name || "Mid Test"} table={table} />
+                      ))}
                     </>
                   ) : null}
                 </div>

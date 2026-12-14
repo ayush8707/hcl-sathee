@@ -135,17 +135,15 @@ exports.getCourseTestMarks = wrap(
     const from = toDateOnly(req.query.from);
     const to = toDateOnly(req.query.to);
 
-    const [allTests, allMarks] = await Promise.all([
-      Test.findByCourse(course, centre),
-      TestSubjectMark.findByCourse(course, centre),
-    ]);
-
+    const allTests = await Test.findByCourse(course, centre);
     const tests =
       from && to
         ? allTests.filter((t) => t.testDate && t.testDate >= from && t.testDate <= to)
         : allTests;
-    const testIds = new Set(tests.map((t) => String(t.id)));
-    const marks = allMarks.filter((m) => testIds.has(String(m.testId)));
+    // Marks are matched by the test they were entered in, not by the course or
+    // centre written on each mark: a combined-batch student (e.g. RRB in an SSC
+    // test) or a differently spelled centre would otherwise drop out.
+    const marks = await TestSubjectMark.findByTestIds(tests.map((t) => t.id));
 
     return ok(res, { course, centre, tests, marks });
   },

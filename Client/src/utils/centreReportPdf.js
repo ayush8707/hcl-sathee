@@ -380,11 +380,15 @@ export const buildCentreReportPdf = ({
         ? marksTables(doc, y, perf.performance, "Week")
         : addNote(doc, "No performance tests recorded for this period.", y);
 
-      if (periodLabel === "Monthly") {
+      if (periodLabel === "Monthly" || perf.preMid.length) {
         y = addSubHeading(doc, "Pre-Mid Test", y);
         y = perf.preMid.length
           ? marksTables(doc, y, perf.preMid, "Pre-Mid Test")
           : addNote(doc, "No pre-mid test recorded for this period.", y);
+      }
+      if (perf.mid?.length) {
+        y = addSubHeading(doc, "Mid Test", y);
+        y = marksTables(doc, y, perf.mid, "Mid Test");
       }
       y += 4;
     }
