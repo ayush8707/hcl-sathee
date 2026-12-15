@@ -12,3 +12,14 @@ export const fetchStudentAttendanceHistory = async (studentId, { from, to } = {}
   });
   return response.data.records ?? [];
 };
+
+/**
+ * Students present / absent per day, per centre, between `from` and `to`.
+ * `centre` "all" (admins only) compares every centre.
+ */
+export const fetchDailyPresence = async ({ from, to, centre }) => {
+  const response = await api.get("/api/students/performance/daily-presence", {
+    params: { from, to, ...(centre ? { centre } : {}) },
+  });
+  return response.data.days ?? [];
+};
