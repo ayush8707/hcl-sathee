@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import StudentsTab from "../../Components/Analytics/StudentsTab";
 import TeachersTab from "../../Components/Analytics/TeachersTab";
+import DailyAttendanceTab from "../../Components/Analytics/DailyAttendanceTab";
 import MentorDetailsModal from "../../Components/Analytics/MentorDetailsModal";
 import UtilitiesSection from "../../Components/Analytics/UtilitiesSection";
 import { MainLayout } from "../../Components/MainLayout";
@@ -66,6 +67,7 @@ const replaceMentor = (list, replacement) =>
 
 const ANALYTICS_TABS = [
   { key: "students", label: "Students" },
+  { key: "daily", label: "Daily Attendance" },
   { key: "teachers", label: "Mentors" },
 ];
 
@@ -205,7 +207,7 @@ export default function AdminAnalytics({
         </div>
 
         <div className="mb-8">
-          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
+          <div className="inline-flex flex-wrap rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
             {ANALYTICS_TABS.filter(({ key }) => key !== "teachers" || showMentors).map(({ key, label }) => (
               <button
                 key={key}
@@ -223,6 +225,8 @@ export default function AdminAnalytics({
 
         {activeTab === "students" ? (
           <StudentsTab portalName={portalName} isCustomCentre={isCustomCentre} />
+        ) : activeTab === "daily" ? (
+          <DailyAttendanceTab portalName={portalName} />
         ) : (
           <TeachersTab
             mentors={regularMentors}
