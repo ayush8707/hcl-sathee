@@ -13,6 +13,26 @@ const { createClient } = require("@supabase/supabase-js");
 
 const PAGE_SIZE = 1000;
 const PARALLEL_DOWNLOADS = 5;
+const DOWNLOAD_ATTEMPTS = 4;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Supabase sometimes answers a download with a passing "Bad Gateway" or
+// "Service Unavailable": try again (after 2s, 6s, 18s) before giving up.
+const downloadWithRetry = async (bucket, filePath, attempts = DOWNLOAD_ATTEMPTS, wait = sleep) => {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const { data, error } = await bucket.download(filePath);
+      if (!error) return { data, error: null };
+      lastError = error;
+    } catch (err) {
+      lastError = err;
+    }
+    if (attempt < attempts) await wait(2000 * 3 ** (attempt - 1));
+  }
+  return { data: null, error: lastError };
+};
 
 // Lists every file under `prefix`, walking into folders.
 const listAll = async (bucket, prefix = "") => {
@@ -72,7 +92,7 @@ const main = async () => {
         failures.push(`${name}/${file.path}: unsafe path`);
         return;
       }
-      const { data: blob, error: downloadError } = await bucket.download(file.path);
+      const { data: blob, error: downloadError } = await downloadWithRetry(bucket, file.path);
       if (downloadError) {
         failures.push(`${name}/${file.path}: ${downloadError.message}`);
         return;
@@ -94,7 +114,11 @@ const main = async () => {
   }
 };
 
-main().catch((err) => {
-  console.error(err.message || err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err.message || err);
+    process.exit(1);
+  });
+}
+
+module.exports = { downloadWithRetry };
