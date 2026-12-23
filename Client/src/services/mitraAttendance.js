@@ -39,6 +39,7 @@ export const uploadMitraAttendancePhoto = async ({
   file,
   position = null,
   capturedAt = null,
+  earlyReason = "",
 }) => {
   const formData = new FormData();
   formData.append("photo", file);
@@ -52,6 +53,8 @@ export const uploadMitraAttendancePhoto = async ({
   // When the selfie was taken; the server uses it (within limits) so a
   // check-in sent later from an offline phone keeps its real time.
   if (capturedAt) formData.append("capturedAt", capturedAt);
+  // Why they are checking out before the Kendra's closing time.
+  if (earlyReason) formData.append("earlyReason", earlyReason);
   if (position) {
     formData.append("latitude", String(position.latitude));
     formData.append("longitude", String(position.longitude));

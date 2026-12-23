@@ -18,7 +18,8 @@ import { applyLeaveRequest, fetchMyLeaveRequests } from "../../services/leaveReq
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { fetchStudents } from "../../services/students";
 import api from "../../services/apiClient";
-import { isVishistUser, matchesPortalCentre } from "../../utils/portalMapping";
+import { isAdminRole, isVishistUser, matchesPortalCentre } from "../../utils/portalMapping";
+import { getSession } from "../../utils/authSession";
 import VishistVisitsAdmin from "../../Components/Attendance/VishistVisitsAdmin";
 import LateClassesNote from "../../Components/Attendance/LateClassesNote";
 import {
@@ -931,6 +932,8 @@ export default function AdminAttendance({
               activeTab={appliedType}
               canApprove={!readOnly && !mitraSelfUpload}
               isCustomCentre={isCustomCentre}
+              portalName={centreScope || portalName}
+              canEditTiming={!readOnly && !mitraSelfUpload && isAdminRole(getSession()?.role)}
             />
           ) : isVishistView ? (
             <VishistVisitsAdmin portalName={portalName} canApprove={!readOnly && !mitraSelfUpload} />

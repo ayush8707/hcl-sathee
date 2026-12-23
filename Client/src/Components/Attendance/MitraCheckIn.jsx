@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, CloudOff, Loader2, LogIn, LogOut, MapPin, RotateCcw } from "lucide-react";
 import { fetchOpenCheckout, uploadMitraAttendancePhoto } from "../../services/mitraAttendance";
+import { fetchKendraTimings } from "../../services/kendraTimings";
+import { duration, minutesEarly, timingFor, twelveHour } from "../../utils/kendraTimings";
 import { getApiErrorMessage } from "../../utils/apiRequest";
 import { compressImageForUpload } from "../../utils/compressImage";
 import { getBestPosition, getCurrentPosition } from "../../utils/geolocation";
@@ -56,6 +58,22 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
     };
   }, [profile.id, date]);
   const lateDate = openDay?.date || null;
+
+  // The Kendra's closing time: checking out before it needs a reason.
+  const [timings, setTimings] = useState([]);
+  useEffect(() => {
+    let active = true;
+    fetchKendraTimings()
+      .then((rows) => active && setTimings(rows))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  // { closeTime, minutesEarly, resend } while the reason box is open.
+  const [reasonAsk, setReasonAsk] = useState(null);
+  const [reason, setReason] = useState("");
+  const reasonReady = reason.trim().length >= 5;
 
   const arrivalTime = record?.arrivalTime || queued.arrival;
   const departureTime = record?.departureTime || queued.departure;
@@ -128,6 +146,7 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
         file,
         position: located.position || null,
         capturedAt: item.capturedAt,
+        earlyReason: item.earlyReason || "",
       });
       setPending(null);
       if (item.late) {
@@ -144,6 +163,15 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
     } catch (err) {
       const status = err?.response?.status;
       // The server says a check-out is missing from an earlier day: ask for it.
+      // Checking out before closing time: the server wants the reason.
+      if (status === 400 && err.response.data?.code === "earlyReason") {
+        setReasonAsk({
+          closeTime: err.response.data.closeTime,
+          minutesEarly: err.response.data.minutesEarly,
+          resend: true,
+        });
+        return;
+      }
       if (status === 409 && err.response.data?.openCheckout) {
         setOpenDay(err.response.data.openCheckout);
         setPending(null);
@@ -162,6 +190,7 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
             position: item.ready.position,
             capturedAt: item.capturedAt,
             profile: { name: profile.name, email: profile.email, centre: profile.centre },
+            earlyReason: item.earlyReason || "",
           });
           setQueued((prev) => ({ ...prev, [item.type]: item.capturedAt }));
           setPending(null);
@@ -191,7 +220,13 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
     if (!file || (!next && !lateDate)) return;
     const item = lateDate
       ? { type: "departure", date: lateDate, late: true, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() }
-      : { type: next, file, url: URL.createObjectURL(file), capturedAt: new Date().toISOString() };
+      : {
+          type: next,
+          file,
+          url: URL.createObjectURL(file),
+          capturedAt: new Date().toISOString(),
+          earlyReason: next === "departure" ? reason.trim() : "",
+        };
     setPending(item);
     send(item);
   };
@@ -208,7 +243,24 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
   const openCamera = () => {
     setError("");
     setDone("");
+    // Leaving before the Kendra closes? Ask why first.
+    if (next === "departure" && !lateDate && !reasonReady) {
+      const timing = timingFor(profile.centre, timings);
+      const early = timing ? minutesEarly(new Date(), timing) : 0;
+      if (early) {
+        setReasonAsk({ closeTime: timing.closeTime, minutesEarly: early, resend: false });
+        return;
+      }
+    }
     setCameraOpen(true);
+  };
+
+  const continueWithReason = () => {
+    if (!reasonReady) return;
+    const ask = reasonAsk;
+    setReasonAsk(null);
+    if (ask?.resend && pending) send({ ...pending, earlyReason: reason.trim() });
+    else setCameraOpen(true);
   };
 
   if (!next && !pending && !lateDate) {
@@ -270,6 +322,43 @@ export default function MitraCheckIn({ profile, date, record, onSaved }) {
           </p>
         </>
       )}
+
+      {reasonAsk ? (
+        <div className="mx-auto mt-4 max-w-md rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left">
+          <p className="text-base font-bold text-amber-900">
+            The Kendra closes at {twelveHour(reasonAsk.closeTime)}
+          </p>
+          <p className="mt-1 text-sm text-amber-900">
+            You are checking out {reasonAsk.minutesEarly ? `${duration(reasonAsk.minutesEarly)} ` : ""}early. Please
+            write the reason. The admin will see it with your attendance.
+          </p>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value.slice(0, 300))}
+            rows={3}
+            autoFocus
+            placeholder="e.g. Doctor appointment, called to the district office…"
+            className="mt-3 w-full rounded-xl border border-amber-300 bg-white p-3 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-amber-400"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={continueWithReason}
+              disabled={!reasonReady}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white disabled:opacity-50"
+            >
+              <LogOut size={18} /> {reasonAsk.resend ? "Send check-out" : "Continue to selfie"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setReasonAsk(null)}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {isComputer() ? (
         <p className="mx-auto mt-3 flex max-w-md items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm text-amber-900 ring-1 ring-amber-200">

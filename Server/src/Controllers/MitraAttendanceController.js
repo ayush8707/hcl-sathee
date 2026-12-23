@@ -4,6 +4,15 @@ const { fail, ok, wrap } = require("../Utils/httpResponse");
 const { filterByUserCentre } = require("../Utils/centreMatch");
 const { checkGeofence, parsePosition } = require("../Utils/kendraLocations");
 const { OPEN_CHECKOUT_DAYS, checkInTimeFor, indiaDate } = require("../Utils/attendanceDates");
+const KendraTiming = require("../Models/KendraTiming");
+const { minutesEarly, timingFor } = require("../Utils/kendraTimings");
+
+const MIN_REASON_LENGTH = 5;
+const MAX_REASON_LENGTH = 300;
+const twelveHour = (hhmm) => {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
 
 const niceDay = (iso) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
@@ -105,6 +114,26 @@ exports.uploadMitraPhoto = wrap(
     const dbUser = await User.findById(userId);
     const userCentre = dbUser?.centre || centre || req.user?.centre || null;
 
+    // Checking out before the Kendra's closing time needs a reason, which the
+    // admin sees before approving. (A forgotten check-out sent the next day is
+    // already marked late and needs none.)
+    let earlyLeaveReason = null;
+    if (type === "departure" && !lateCheckout) {
+      const timing = timingFor(userCentre, await KendraTiming.findSaved());
+      const early = timing ? minutesEarly(when.time, timing) : 0;
+      if (early) {
+        earlyLeaveReason = String(req.body.earlyReason || "").trim().slice(0, MAX_REASON_LENGTH);
+        if (earlyLeaveReason.length < MIN_REASON_LENGTH) {
+          return fail(
+            res,
+            400,
+            `The Kendra closes at ${twelveHour(timing.closeTime)}. To check out early, please write the reason.`,
+            { code: "earlyReason", closeTime: timing.closeTime, minutesEarly: early }
+          );
+        }
+      }
+    }
+
     // Location is checked here, not in the browser, so it can't be bypassed.
     const position = parsePosition(req.body);
     const fence = checkGeofence(userCentre, position);
@@ -132,6 +161,7 @@ exports.uploadMitraPhoto = wrap(
       time: when.time,
       sentAt: when.sentAt || null,
       late: lateCheckout,
+      earlyLeaveReason,
       position: position ? { ...position, distanceM: fence.distanceM } : null,
       dailyAttendancePercentage,
       weeklyAttendancePercentage,

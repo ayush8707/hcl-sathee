@@ -67,6 +67,8 @@ const toApiRecord = (row) => {
     departureSentAt: toDate(row.departure_sent_at),
     // Check-out uploaded the next day because they forgot (see openCheckout).
     departureLate: Boolean(row.departure_late),
+    // Why they checked out before the Kendra's closing time (asked at check-out).
+    earlyLeaveReason: row.early_leave_reason ?? null,
     dailyAttendancePercentage: row.daily_attendance_percentage ?? 100,
     weeklyAttendancePercentage: row.weekly_attendance_percentage ?? 100,
     monthlyAttendancePercentage: row.monthly_attendance_percentage ?? 100,
@@ -206,6 +208,7 @@ const upsertCheckIn = async ({
   time = new Date(),
   sentAt = null,
   late = false,
+  earlyLeaveReason = null,
 }) => {
   const supabase = getSupabase();
   const normalizedUserId = Number(userId) || userId;
@@ -274,7 +277,10 @@ const upsertCheckIn = async ({
 
   // Always written (null when sent straight away) so a retake clears it.
   const sentPatch = { [`${type}_sent_at`]: sentAt ? sentAt.toISOString() : null };
-  if (type === "departure") sentPatch.departure_late = Boolean(late);
+  if (type === "departure") {
+    sentPatch.departure_late = Boolean(late);
+    sentPatch.early_leave_reason = earlyLeaveReason || null;
+  }
 
   let { data, error } = await save({ ...payload, ...locationPatch, ...sentPatch });
   if (error && isMissingColumnError(error)) {
