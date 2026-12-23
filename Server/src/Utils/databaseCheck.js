@@ -16,6 +16,8 @@ const CHECKS = [
   { file: "vishist_visit_time.sql", table: "users", column: "visit_time" },
   { file: "kendra_timings.sql", table: "kendra_timings", column: "close_time" },
   { file: "kendra_timings.sql", table: "mitra_attendances", column: "early_leave_reason" },
+  { file: "student_followups.sql", table: "student_followups", column: "outcome" },
+  { file: "student_followups.sql", table: "students", column: "status" },
 ];
 
 const CACHE_MS = 10 * 60 * 1000;

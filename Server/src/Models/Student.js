@@ -55,6 +55,11 @@ const toApiStudent = (row) => {
     qualifications: parseObjectField(row.qualifications),
     avatarColor: row.avatar_color ?? null,
     initials: row.initials ?? null,
+    // "left" students have dropped out (student_followups.sql); older
+    // databases without the column treat everyone as active.
+    status: row.status === "left" ? "left" : "active",
+    leftReason: row.left_reason ?? null,
+    leftOn: row.left_on ?? null,
     created_at: toDate(row.created_at),
     updated_at: toDate(row.updated_at),
   };
@@ -167,6 +172,17 @@ const update = async (id, data) => {
   return toApiStudent(row);
 };
 
+/** Mark a student as left (with why and when) or active again. */
+const setStatus = async (id, { status, reason = null, on = null }) => {
+  const patch =
+    status === "left"
+      ? { status: "left", left_reason: reason || null, left_on: on }
+      : { status: "active", left_reason: null, left_on: null };
+  const { data: row, error } = await getSupabase().from(TABLE).update(patch).eq("id", id).select("*").maybeSingle();
+  assertNoError(error, "Failed to update student status. Has student_followups.sql been run in Supabase?");
+  return toApiStudent(row);
+};
+
 const destroy = async (id) => {
   const { data, error } = await getSupabase().from(TABLE).delete().eq("id", id).select("id");
   assertNoError(error, "Failed to delete student");
@@ -174,6 +190,7 @@ const destroy = async (id) => {
 };
 
 module.exports = {
+  setStatus,
   findAll,
   findById,
   findByIds,

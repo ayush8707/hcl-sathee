@@ -29,6 +29,14 @@ function NameButton({ student, onViewDetails }) {
       <span className="min-w-0">
         <span className="block truncate font-semibold text-slate-900 group-hover:text-blue-700">{student.name}</span>
         <span className="block font-mono text-xs text-slate-500">{studentCode(student)}</span>
+        {student.status === "left" ? (
+          <span
+            title={student.leftReason ? `Left${student.leftOn ? ` on ${student.leftOn}` : ""}: ${student.leftReason}` : "Left the Kendra"}
+            className="mt-0.5 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-700"
+          >
+            Left
+          </span>
+        ) : null}
       </span>
     </button>
   );

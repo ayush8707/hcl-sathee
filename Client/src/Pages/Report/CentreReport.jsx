@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { MainLayout } from "../../Components/MainLayout";
 import { fetchAllStudents } from "../../services/students";
+import { isActiveStudent } from "../../utils/studentStatus";
 import { fetchMitraAttendanceRange } from "../../services/mitraAttendance";
 import { fetchVishistAttendanceRange } from "../../services/vishistAttendance";
 import { fetchLeaveRequests } from "../../services/leaveRequests";
@@ -650,7 +651,7 @@ export default function CentreReport({
       const unavailable = activityLabels.filter((_, idx) => activityResults[idx].status === "rejected");
 
       const centreStudents = allStudents
-        .filter((s) => matchesPortalCentre(s.centre, portalName))
+        .filter((s) => matchesPortalCentre(s.centre, portalName) && isActiveStudent(s))
         .map((s) => ({ ...s, courseCode: normalizeCourseCode(s.course) }))
         .filter((s) => selectedCourses.includes(s.courseCode));
 

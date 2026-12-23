@@ -20,6 +20,7 @@ const testMarksRoutes = require("./Routes/TestMarksRoutes");
 const vishistAttendanceRoutes = require("./Routes/VishistAttendanceRoutes");
 const siteNoticeRoutes = require("./Routes/SiteNoticeRoutes");
 const kendraTimingRoutes = require("./Routes/KendraTimingRoutes");
+const studentFollowUpRoutes = require("./Routes/StudentFollowUpRoutes");
 const publicRoutes = require("./Routes/PublicRoutes");
 
 const app = express();
@@ -106,6 +107,7 @@ app.use("/api/support-queries", supportQueryRoutes);
 app.use("/api/test-marks", testMarksRoutes);
 app.use("/api/site-notice", siteNoticeRoutes);
 app.use("/api/kendra-timings", kendraTimingRoutes);
+app.use("/api/student-followups", studentFollowUpRoutes);
 // No login: the Kendra summary (names, places, partners, student totals only).
 app.use("/api/public", publicRoutes);
 

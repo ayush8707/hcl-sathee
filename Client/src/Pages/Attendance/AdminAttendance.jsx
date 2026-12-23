@@ -20,6 +20,7 @@ import { fetchStudents } from "../../services/students";
 import api from "../../services/apiClient";
 import { isAdminRole, isVishistUser, matchesPortalCentre } from "../../utils/portalMapping";
 import { getSession } from "../../utils/authSession";
+import { isActiveStudent } from "../../utils/studentStatus";
 import VishistVisitsAdmin from "../../Components/Attendance/VishistVisitsAdmin";
 import LateClassesNote from "../../Components/Attendance/LateClassesNote";
 import {
@@ -308,6 +309,8 @@ export default function AdminAttendance({
       ),
     [students, centreScope]
   );
+  // The class sheet lists only students still coming (not marked "Left").
+  const activeCentreStudents = useMemo(() => centreStudents.filter(isActiveStudent), [centreStudents]);
 
   const centreStudentIds = useMemo(
     () => centreStudents.map((s) => String(s.id)),
@@ -750,7 +753,7 @@ export default function AdminAttendance({
             <ClassSubjectAttendanceTables
               portalName={portalName}
               userCentre={userCentre}
-              students={centreStudents}
+              students={activeCentreStudents}
               studentsLoading={loadingStudents}
               isCustomCentre={isCustomCentre}
             />
