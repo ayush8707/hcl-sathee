@@ -10,6 +10,7 @@ const {
   saveDailySubjectAttendance,
   getAttendanceSummary,
   getDailyPresence,
+  getStudentDays,
   getAttendanceRange,
   getAttendanceDetail,
   getStudentAttendanceHistory,
@@ -51,6 +52,8 @@ router.get("/attendance-history/:studentId", authenticate, requireAdminOrPartner
 router.get("/attendance-summary", authenticate, requireAdminOrPartner, getAttendanceSummary);
 // Students present / absent per day, per centre (Progress and Analytics).
 router.get("/daily-presence", authenticate, requireAdminOrPartner, getDailyPresence);
+// Each student present / absent per day (Progress and Analytics -> Student Register).
+router.get("/student-days", authenticate, requireAdminOrPartner, getStudentDays);
 router.post(
   "/daily-attendance",
   authenticate,

@@ -33,4 +33,25 @@ const summariseDailyPresence = (records = []) => {
     .sort((a, b) => a.date.localeCompare(b.date) || a.centreKey.localeCompare(b.centreKey));
 };
 
-module.exports = { summariseDailyPresence };
+/**
+ * One row per student per day attendance was taken for them: present if
+ * marked present in at least one class that day.
+ * @returns {{ studentId: string, date: string, present: boolean }[]}
+ */
+const summariseStudentDays = (records = []) => {
+  const days = new Map();
+  for (const record of records) {
+    if (!record?.date || record.studentId == null) continue;
+    const key = `${record.studentId}|${record.date}`;
+    const present = record.status === "present";
+    days.set(key, days.get(key) === true || present);
+  }
+  return [...days.entries()]
+    .map(([key, present]) => {
+      const [studentId, date] = key.split("|");
+      return { studentId, date, present };
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.studentId.localeCompare(b.studentId));
+};
+
+module.exports = { summariseDailyPresence, summariseStudentDays };
