@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import StudentsTab from "../../Components/Analytics/StudentsTab";
 import TeachersTab from "../../Components/Analytics/TeachersTab";
 import DailyAttendanceTab from "../../Components/Analytics/DailyAttendanceTab";
+import StudentRegisterTab from "../../Components/Analytics/StudentRegisterTab";
 import MentorDetailsModal from "../../Components/Analytics/MentorDetailsModal";
 import UtilitiesSection from "../../Components/Analytics/UtilitiesSection";
 import { MainLayout } from "../../Components/MainLayout";
@@ -68,6 +69,7 @@ const replaceMentor = (list, replacement) =>
 const ANALYTICS_TABS = [
   { key: "students", label: "Students" },
   { key: "daily", label: "Daily Attendance" },
+  { key: "register", label: "Student Register" },
   { key: "teachers", label: "Mentors" },
 ];
 
@@ -227,6 +229,8 @@ export default function AdminAnalytics({
           <StudentsTab portalName={portalName} isCustomCentre={isCustomCentre} />
         ) : activeTab === "daily" ? (
           <DailyAttendanceTab portalName={portalName} />
+        ) : activeTab === "register" ? (
+          <StudentRegisterTab portalName={portalName} />
         ) : (
           <TeachersTab
             mentors={regularMentors}

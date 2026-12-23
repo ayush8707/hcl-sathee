@@ -36,3 +36,18 @@ const call = (query, user) => new Promise((resolve) => {
   assert.strictEqual(out.code, 400);
   console.log("daily presence tests passed");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Student register: one row per student-day, present if present in any class.
+{
+  const { summariseStudentDays } = require("../src/Utils/dailyPresence");
+  const rows = summariseStudentDays([
+    { studentId: 1, date: "2026-12-01", status: "absent" }, { studentId: 1, date: "2026-12-01", status: "present" },
+    { studentId: 2, date: "2026-12-01", status: "absent" }, { studentId: 1, date: "2026-12-02", status: "absent" },
+  ]);
+  assert.deepStrictEqual(rows, [
+    { studentId: "1", date: "2026-12-01", present: true },
+    { studentId: "2", date: "2026-12-01", present: false },
+    { studentId: "1", date: "2026-12-02", present: false },
+  ]);
+  console.log("student days tests passed");
+}

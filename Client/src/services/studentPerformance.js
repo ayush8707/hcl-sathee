@@ -23,3 +23,11 @@ export const fetchDailyPresence = async ({ from, to, centre }) => {
   });
   return response.data.days ?? [];
 };
+
+/** Each student's present / absent per day: [{ studentId, date, present }]. */
+export const fetchStudentDays = async ({ from, to, centre }) => {
+  const response = await api.get("/api/students/performance/student-days", {
+    params: { from, to, ...(centre ? { centre } : {}) },
+  });
+  return response.data.days ?? [];
+};

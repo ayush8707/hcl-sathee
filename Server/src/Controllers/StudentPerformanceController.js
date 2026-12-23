@@ -18,7 +18,7 @@ const { recomputeSubjectAttendance } = require("../Utils/recomputeSubjectAttenda
 const BATCH_PREFIX = "Batch: ";
 const { normalizeCourseCode, resolveEnrolledSubjects } = require("../Utils/courseSubjects");
 const { classDateProblem } = require("../Utils/attendanceDates");
-const { summariseDailyPresence } = require("../Utils/dailyPresence");
+const { summariseDailyPresence, summariseStudentDays } = require("../Utils/dailyPresence");
 const { uploadToStorage } = require("../config/storage");
 
 const subjectPct = (row) => {
@@ -637,21 +637,42 @@ exports.getAttendanceDetail = wrap(
  * everyone else only gets their own centre.
  */
 const MAX_DAILY_RANGE_DAYS = 186;
+
+/** from/to/centre for the daily views, or { error }. Admins may ask for "all". */
+const dailyQuery = (req) => {
+  const from = toDateOnly(req.query.from);
+  const to = toDateOnly(req.query.to) || from;
+  if (!from || !to || from > to) return { error: "from and to dates are required" };
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000;
+  if (days > MAX_DAILY_RANGE_DAYS) return { error: "Choose at most six months" };
+  const isAdmin = isAdminRole(req.user?.role);
+  const asked = String(req.query.centre || "").trim();
+  const centre = isAdmin ? (asked && asked.toLowerCase() !== "all" ? asked : null) : req.user?.centre || null;
+  return { from, to, centre, empty: !centre && !isAdmin };
+};
+
 exports.getDailyPresence = wrap(
   async (req, res) => {
-    const from = toDateOnly(req.query.from);
-    const to = toDateOnly(req.query.to) || from;
-    if (!from || !to || from > to) return fail(res, 400, "from and to dates are required");
-    const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000;
-    if (days > MAX_DAILY_RANGE_DAYS) return fail(res, 400, "Choose at most six months");
-
-    const isAdmin = isAdminRole(req.user?.role);
-    const asked = String(req.query.centre || "").trim();
-    const centre = isAdmin ? (asked && asked.toLowerCase() !== "all" ? asked : null) : req.user?.centre || null;
-    if (!centre && !isAdmin) return ok(res, { from, to, days: [] });
-
-    const records = await DailySubjectAttendance.findByDateRange(from, to, centre);
-    return ok(res, { from, to, days: summariseDailyPresence(records) });
+    const q = dailyQuery(req);
+    if (q.error) return fail(res, 400, q.error);
+    if (q.empty) return ok(res, { from: q.from, to: q.to, days: [] });
+    const records = await DailySubjectAttendance.findByDateRange(q.from, q.to, q.centre);
+    return ok(res, { from: q.from, to: q.to, days: summariseDailyPresence(records) });
   },
   { label: "Daily Presence Error", message: "Failed to load daily attendance" }
+);
+
+/**
+ * Each student's present / absent per day (Progress and Analytics -> Student
+ * Register). Same access as daily-presence.
+ */
+exports.getStudentDays = wrap(
+  async (req, res) => {
+    const q = dailyQuery(req);
+    if (q.error) return fail(res, 400, q.error);
+    if (q.empty) return ok(res, { from: q.from, to: q.to, days: [] });
+    const records = await DailySubjectAttendance.findByDateRange(q.from, q.to, q.centre);
+    return ok(res, { from: q.from, to: q.to, days: summariseStudentDays(records) });
+  },
+  { label: "Student Days Error", message: "Failed to load student attendance" }
 );
