@@ -11,6 +11,7 @@ import { ExamProgress } from "../../Components/Dashboard/ExamProgress";
 import { StatTiles } from "../../Components/Dashboard/StatTiles";
 import { LowAttendanceCard } from "../../Components/Dashboard/LowAttendanceCard";
 import { WeeklyTestCheckCard } from "../../Components/Dashboard/WeeklyTestCheckCard";
+import { isActiveStudent } from "../../utils/studentStatus";
 import { PendingMitraApprovals } from "../../Components/Dashboard/PendingMitraApprovals";
 import { VishistDueCard } from "../../Components/Attendance/VishistDueCard";
 import { UnmarkedClassesCard } from "../../Components/Dashboard/UnmarkedClassesCard";
@@ -131,8 +132,9 @@ export default function AdminDashboard({
   }, [isAdmin, isCustomCentre, portalName]);
 
   const stats = useMemo(() => {
-    const centreStudents = students.filter((student) =>
-      matchesPortalCentre(student.centre, portalName)
+    // Students marked "Left" are not part of the centre's strength.
+    const centreStudents = students.filter(
+      (student) => matchesPortalCentre(student.centre, portalName) && isActiveStudent(student)
     );
 
     return {

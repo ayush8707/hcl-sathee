@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Phone, Search } from "lucide-react";
+import { Download, MessageCircle, Phone, PhoneCall, Search, UserX } from "lucide-react";
 import { fetchAllStudents } from "../../services/students";
 import { fetchStudentDays } from "../../services/studentPerformance";
 import { getSession } from "../../utils/authSession";
-import { getCanonicalCentreKey, getCentreValueFromPortal, isAdminRole, matchesPortalCentre } from "../../utils/portalMapping";
+import { getCanonicalCentreKey, getCentreValueFromPortal, isAdminRole, isSatheeMitraRole, matchesPortalCentre } from "../../utils/portalMapping";
 import { GROUPS, absentOn, buildRegister, isoOf, monthRange } from "../../utils/studentRegister";
 import { downloadTableXlsx } from "../../utils/exportTable";
+import { fetchFollowUps, setStudentStatus } from "../../services/followUps";
+import FollowUpForm from "./FollowUpForm";
+import { OUTCOME_LABELS } from "../../utils/followUpOutcomes";
+import { absenceMessage, whatsappLink } from "../../utils/whatsapp";
+import { isActiveStudent } from "../../utils/studentStatus";
+import { getApiErrorMessage } from "../../utils/apiRequest";
 
 const TONES = {
   emerald: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -31,8 +37,40 @@ function GroupBadge({ group }) {
   return <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${TONES[g.tone]}`}>{g.label}</span>;
 }
 
+/** "Called 23 Dec: Will come back (27 Dec) · by Asha" */
+const followUpText = (f) =>
+  f
+    ? `${short(f.date)}: ${OUTCOME_LABELS[f.outcome] || f.outcome}${f.returnDate ? ` (on ${short(f.returnDate)})` : ""}${f.note ? ` – “${f.note}”` : ""}${f.createdByName ? ` · by ${f.createdByName}` : ""}`
+    : "";
+
+function WhatsAppLinks({ student, missed, centre }) {
+  const message = absenceMessage({ name: student.name, missed, centre });
+  const links = [
+    ["Student", whatsappLink(student.phone, message)],
+    ["Father", whatsappLink(student.parents?.fatherPhone, message)],
+  ].filter(([, href]) => href);
+  if (!links.length) return null;
+  return links.map(([who, href]) => (
+    <a
+      key={who}
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+    >
+      <MessageCircle size={12} /> WhatsApp {who.toLowerCase()}
+    </a>
+  ));
+}
+
 export default function StudentRegisterTab({ portalName }) {
-  const isAdmin = isAdminRole(getSession()?.role);
+  const role = getSession()?.role;
+  const isAdmin = isAdminRole(role);
+  // The admin and SATHEE MITRA log calls; partners only read.
+  const canLog = isAdmin || isSatheeMitraRole(role);
+  const [formFor, setFormFor] = useState(null); // student whose call is being logged
+  const [showLeft, setShowLeft] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const [month, setMonth] = useState(() => isoOf(new Date()).slice(0, 7));
   const [scope, setScope] = useState("centre");
   const [group, setGroup] = useState("");
@@ -66,12 +104,35 @@ export default function StudentRegisterTab({ portalName }) {
     };
   }, [range, centreParam, requestKey]);
 
+  const [followUps, setFollowUps] = useState({ key: "", list: [] });
+  useEffect(() => {
+    let live = true;
+    fetchFollowUps({ ...range, centre: centreParam })
+      .then(({ followUps: list }) => live && setFollowUps({ key: requestKey, list }))
+      .catch(() => live && setFollowUps({ key: requestKey, list: [] }));
+    return () => {
+      live = false;
+    };
+  }, [range, centreParam, requestKey]);
+  // Each student's latest call this month.
+  const lastCall = useMemo(() => {
+    const map = new Map();
+    for (const f of followUps.list) {
+      const prev = map.get(f.studentId);
+      if (!prev || String(f.createdAt) > String(prev.createdAt)) map.set(f.studentId, f);
+    }
+    return map;
+  }, [followUps.list]);
+
   const loading = students === null || result.key !== requestKey;
 
-  const centreStudents = useMemo(
+  const allCentreStudents = useMemo(
     () => (students || []).filter((s) => matchesPortalCentre(s.centre, portalName)),
     [students, portalName]
   );
+  // Students marked "Left" are listed separately, not counted.
+  const centreStudents = useMemo(() => allCentreStudents.filter(isActiveStudent), [allCentreStudents]);
+  const leftStudents = useMemo(() => allCentreStudents.filter((s) => !isActiveStudent(s)), [allCentreStudents]);
   const register = useMemo(
     () => (loading || showAll ? null : buildRegister({ students: centreStudents, days: result.days, ...range })),
     [loading, showAll, centreStudents, result.days, range]
@@ -84,18 +145,20 @@ export default function StudentRegisterTab({ portalName }) {
     for (const s of students) {
       const key = getCanonicalCentreKey(s.centre);
       if (!key) continue;
-      if (!byCentre.has(key)) byCentre.set(key, { name: s.centre, students: [] });
-      byCentre.get(key).students.push(s);
+      if (!byCentre.has(key)) byCentre.set(key, { name: s.centre, students: [], left: 0, key });
+      if (isActiveStudent(s)) byCentre.get(key).students.push(s);
+      else byCentre.get(key).left += 1;
     }
     return [...byCentre.values()]
-      .map(({ name, students: list }) => {
+      .map(({ name, students: list, left, key }) => {
         const r = buildRegister({ students: list, days: result.days, ...range });
         const withPct = r.rows.filter((row) => row.pct != null);
         const avg = withPct.length ? Math.round(withPct.reduce((sum, row) => sum + row.pct, 0) / withPct.length) : null;
-        return { name, total: list.length, counts: r.counts, avg };
+        const calls = followUps.list.filter((f) => getCanonicalCentreKey(f.centre) === key).length;
+        return { name, total: list.length, counts: r.counts, avg, left, calls };
       })
       .sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
-  }, [loading, showAll, students, result.days, range]);
+  }, [loading, showAll, students, result.days, range, followUps.list]);
 
   const courses = useMemo(() => [...new Set((register?.rows || []).map((r) => r.course))].sort(), [register]);
   const visible = useMemo(() => {
@@ -119,7 +182,7 @@ export default function StudentRegisterTab({ portalName }) {
     downloadTableXlsx({
       filename: `student-register-${month}`,
       sheetName: "Register",
-      headers: ["Student ID", "Name", "Course", "Group", "Attendance %", "Days present", "Class days", "Last came", "Missed in a row", "Phone", "Father's phone", ...register.dates.map(short)],
+      headers: ["Student ID", "Name", "Course", "Group", "Attendance %", "Days present", "Class days", "Last came", "Missed in a row", "Last call", "Phone", "Father's phone", ...register.dates.map(short)],
       rows: visible.map((r) => [
         r.student.studentId || "",
         r.student.name || "",
@@ -130,6 +193,7 @@ export default function StudentRegisterTab({ portalName }) {
         r.classDays,
         r.lastPresent,
         r.missedInARow,
+        followUpText(lastCall.get(String(r.student.id))),
         r.student.phone || "",
         r.student.parents?.fatherPhone || "",
         ...register.dates.map((d) => ({ P: "P", A: "A", "-": "not marked" })[r.cells[d]] || ""),
@@ -140,7 +204,7 @@ export default function StudentRegisterTab({ portalName }) {
     downloadTableXlsx({
       filename: `not-present-${lastDay}`,
       sheetName: "Call list",
-      headers: ["Student ID", "Name", "Course", "Status", "Missed in a row", "Last came", "Phone", "Father's phone"],
+      headers: ["Student ID", "Name", "Course", "Status", "Missed in a row", "Last came", "Last call", "Phone", "Father's phone"],
       rows: notPresent.map((r) => [
         r.student.studentId || "",
         r.student.name || "",
@@ -148,10 +212,27 @@ export default function StudentRegisterTab({ portalName }) {
         r.notMarked ? "Not marked" : "Absent",
         r.missedInARow,
         r.lastPresent,
+        followUpText(lastCall.get(String(r.student.id))),
         r.student.phone || "",
         r.student.parents?.fatherPhone || "",
       ]),
     });
+
+  const onCallSaved = ({ followUp, student }) => {
+    setFollowUps((prev) => ({ ...prev, list: [...prev.list, followUp] }));
+    if (student) setStudents((prev) => (prev || []).map((s) => (String(s.id) === String(student.id) ? { ...s, ...student } : s)));
+    setFormFor(null);
+  };
+
+  const makeActive = async (student) => {
+    setStatusError("");
+    try {
+      const updated = await setStudentStatus(student.id, "active");
+      setStudents((prev) => (prev || []).map((s) => (String(s.id) === String(updated.id) ? { ...s, ...updated } : s)));
+    } catch (err) {
+      setStatusError(getApiErrorMessage(err, "Could not change the student."));
+    }
+  };
 
   const btn = (active) =>
     `rounded-md px-3 py-1.5 text-sm font-medium transition ${active ? "bg-blue-600 text-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`;
@@ -193,6 +274,8 @@ export default function StudentRegisterTab({ portalName }) {
                 <th className="px-3 py-2 font-semibold">Students</th>
                 {GROUPS.map((g) => <th key={g.key} className="px-3 py-2 font-semibold">{g.label}</th>)}
                 <th className="px-3 py-2 font-semibold">Average %</th>
+                <th className="px-3 py-2 font-semibold">Left</th>
+                <th className="px-3 py-2 font-semibold">Calls logged</th>
               </tr>
             </thead>
             <tbody>
@@ -206,6 +289,8 @@ export default function StudentRegisterTab({ portalName }) {
                     </td>
                   ))}
                   <td className="px-3 py-2 font-semibold text-slate-900">{c.avg == null ? "—" : `${c.avg}%`}</td>
+                  <td className="px-3 py-2 text-slate-700">{c.left}</td>
+                  <td className="px-3 py-2 text-slate-700">{c.calls}</td>
                 </tr>
               ))}
             </tbody>
@@ -237,7 +322,10 @@ export default function StudentRegisterTab({ portalName }) {
                   <h3 className="text-base font-semibold text-slate-900">
                     Not present on {weekday(lastDay)}, {short(lastDay)} ({notPresent.length})
                   </h3>
-                  <p className="text-xs text-slate-500">The last day class attendance was taken this month. Call these families.</p>
+                  <p className="text-xs text-slate-500">
+                    The last day class attendance was taken this month. Call or WhatsApp these families, then log what they
+                    said. Called this month: <b className="text-slate-800">{notPresent.filter((r) => lastCall.has(String(r.student.id))).length} of {notPresent.length}</b>
+                  </p>
                 </div>
                 <button type="button" onClick={downloadCallList} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                   <Download size={15} /> Call list
@@ -258,7 +346,24 @@ export default function StudentRegisterTab({ portalName }) {
                         {r.student.phone ? <a className="inline-flex items-center gap-1 text-blue-700" href={`tel:${r.student.phone}`}><Phone size={12} />{r.student.phone}</a> : null}
                         {r.student.parents?.fatherPhone ? <a className="inline-flex items-center gap-1 text-blue-700" href={`tel:${r.student.parents.fatherPhone}`}><Phone size={12} />Father {r.student.parents.fatherPhone}</a> : null}
                       </p>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-slate-500">No phone number saved</p>
+                    )}
+                    {lastCall.has(String(r.student.id)) ? (
+                      <p className="mt-1 rounded bg-blue-50 px-2 py-1 text-[11px] text-blue-900">📞 {followUpText(lastCall.get(String(r.student.id)))}</p>
                     ) : null}
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <WhatsAppLinks student={r.student} missed={r.missedInARow} centre={r.student.centre || ""} />
+                      {canLog ? (
+                        <button
+                          type="button"
+                          onClick={() => setFormFor(r.student)}
+                          className="inline-flex items-center gap-1 rounded-full border border-blue-300 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                        >
+                          <PhoneCall size={12} /> Log call
+                        </button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -300,6 +405,7 @@ export default function StudentRegisterTab({ portalName }) {
                       <th className="sticky left-0 top-0 z-20 min-w-[11rem] border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold">Student</th>
                       <th className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">%</th>
                       <th className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">Last came</th>
+                      <th className="sticky top-0 z-10 min-w-[10rem] border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">Last call</th>
                       {register.dates.map((d) => (
                         <th key={d} className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-0.5 py-1 text-center font-medium">
                           <div className="text-[10px] text-slate-400">{weekday(d)}</div>
@@ -322,6 +428,14 @@ export default function StudentRegisterTab({ portalName }) {
                           <p className="text-[10px] text-slate-500">{r.present}/{r.classDays}</p>
                         </td>
                         <td className="whitespace-nowrap border-b border-slate-100 px-2 py-1.5 text-xs text-slate-600">{r.lastPresent ? short(r.lastPresent) : "Not this month"}</td>
+                        <td className="max-w-[14rem] border-b border-slate-100 px-2 py-1.5 text-[11px] text-slate-600">
+                          {lastCall.has(String(r.student.id)) ? <span className="line-clamp-2">{followUpText(lastCall.get(String(r.student.id)))}</span> : null}
+                          {canLog && r.group !== "regular" ? (
+                            <button type="button" onClick={() => setFormFor(r.student)} className="font-semibold text-blue-700 hover:underline">
+                              Log call
+                            </button>
+                          ) : null}
+                        </td>
                         {register.dates.map((d) => (
                           <td key={d} className="border-b border-slate-100 px-0.5 py-1.5 text-center"><Cell value={r.cells[d]} /></td>
                         ))}
@@ -338,8 +452,43 @@ export default function StudentRegisterTab({ portalName }) {
             <span className="flex items-center gap-1"><Cell value="-" /> Class held, not marked</span>
             <span>Blank: no class for that course</span>
           </p>
+
+          {leftStudents.length ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <button type="button" onClick={() => setShowLeft((v) => !v)} className="flex w-full items-center justify-between gap-2 text-left">
+                <span className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <UserX size={18} className="text-slate-500" /> Left the Kendra ({leftStudents.length})
+                </span>
+                <span className="text-sm font-semibold text-blue-700">{showLeft ? "Hide" : "Show"}</span>
+              </button>
+              <p className="text-xs text-slate-500">Not counted in the centre&apos;s strength or attendance %, and not on the class attendance sheet.</p>
+              {statusError ? <p className="mt-2 text-sm text-red-700">{statusError}</p> : null}
+              {showLeft ? (
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {leftStudents.map((st) => (
+                    <li key={st.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <div>
+                        <p className="font-medium text-slate-800">{st.name} <span className="text-xs text-slate-500">· {st.course}</span></p>
+                        <p className="text-xs text-slate-600">
+                          {st.leftOn ? `Left on ${short(st.leftOn)}` : "Left"}
+                          {st.leftReason ? `: “${st.leftReason}”` : ""}
+                        </p>
+                      </div>
+                      {canLog ? (
+                        <button type="button" onClick={() => makeActive(st)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                          Came back: make active
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
+
+      {formFor ? <FollowUpForm student={formFor} onClose={() => setFormFor(null)} onSaved={onCallSaved} /> : null}
     </section>
   );
 }
