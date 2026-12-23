@@ -10,6 +10,7 @@ import { QuickActions } from "../../Components/Dashboard/QuickActions";
 import { ExamProgress } from "../../Components/Dashboard/ExamProgress";
 import { StatTiles } from "../../Components/Dashboard/StatTiles";
 import { LowAttendanceCard } from "../../Components/Dashboard/LowAttendanceCard";
+import { WeeklyTestCheckCard } from "../../Components/Dashboard/WeeklyTestCheckCard";
 import { PendingMitraApprovals } from "../../Components/Dashboard/PendingMitraApprovals";
 import { VishistDueCard } from "../../Components/Attendance/VishistDueCard";
 import { UnmarkedClassesCard } from "../../Components/Dashboard/UnmarkedClassesCard";
@@ -207,6 +208,10 @@ export default function AdminDashboard({
             portalName={portalName}
             loadingStudents={loadingStats}
           />
+        ) : null}
+
+        {!isCustomCentre ? (
+          <WeeklyTestCheckCard students={stats.centreStudents} portalName={portalName} loadingStudents={loadingStats} />
         ) : null}
 
         <StudentsByCourseChart students={stats.centreStudents} loading={loadingStats} />

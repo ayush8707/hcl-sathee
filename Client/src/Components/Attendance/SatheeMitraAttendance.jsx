@@ -10,6 +10,10 @@ import {
 import TableStatusRow from "../common/TableStatusRow";
 import { fetchLeaveRequests } from "../../services/leaveRequests";
 import { DAY_STATE_LABELS, isoOf, mitraDayState, summarizeMitra } from "../../utils/mitraAttendancePolicy";
+import KendraTimingBar from "./KendraTimingBar";
+import { fetchKendraTimings } from "../../services/kendraTimings";
+import { dayFlags, duration, timingFor } from "../../utils/kendraTimings";
+import { getCentreValueFromPortal } from "../../utils/portalMapping";
 
 const DAY_STATE_STYLES = {
   present: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -175,6 +179,30 @@ const EMPTY_RECORD = {
   approved: false,
 };
 
+/** "Came late 45m" / "Left early 1h 0m" (+ the reason they gave) under a day's status. */
+function TimingTags({ flags, reason }) {
+  if (!flags.lateBy && !flags.earlyBy) return null;
+  return (
+    <div className="flex max-w-[14rem] flex-col items-center gap-1">
+      {flags.lateBy ? (
+        <span className="whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+          Came late {duration(flags.lateBy)}
+        </span>
+      ) : null}
+      {flags.earlyBy ? (
+        <>
+          <span className="whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+            Left early {duration(flags.earlyBy)}
+          </span>
+          <span className="text-center text-[11px] leading-snug text-slate-600">
+            {reason ? `Reason: “${reason}”` : "No reason given"}
+          </span>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function SatheeMitraAttendance({
   mitras = [],
   loading = false,
@@ -183,6 +211,8 @@ export default function SatheeMitraAttendance({
   activeTab = "daily",
   canApprove = false,
   isCustomCentre = false,
+  portalName = "",
+  canEditTiming = false,
 }) {
   const [records, setRecords] = useState([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
@@ -194,6 +224,20 @@ export default function SatheeMitraAttendance({
   const [monthOf, setMonthOf] = useState(null); // SATHEE MITRA whose month calendar is open
   // When the records were loaded; the 24-hour approval window is judged from it.
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
+  // Kendra opening hours: late arrival / early leaving are judged from them.
+  const [timings, setTimings] = useState([]);
+  useEffect(() => {
+    let active = true;
+    fetchKendraTimings()
+      .then((rows) => active && setTimings(rows))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  const flagsFor = (record, mitra) =>
+    dayFlags(record, timingFor(record?.centre || mitra?.centre || getCentreValueFromPortal(portalName), timings));
+
   // Approved leave, so leave days don't count as absent.
   const [leaves, setLeaves] = useState([]);
   useEffect(() => {
@@ -316,7 +360,14 @@ export default function SatheeMitraAttendance({
       });
 
       const latestPeriod = periodSummary[periodSummary.length - 1] || null;
+      // Late arrivals / early check-outs in the latest week or month.
+      const mitra = mitras.find((m) => String(m.id) === String(userId));
+      const inLatest = latestPeriod
+        ? entries.filter((e) => e.date >= latestPeriod.from && e.date <= latestPeriod.to).map((e) => flagsFor(e, mitra))
+        : [];
       return {
+        lateCount: inLatest.filter((f) => f.lateBy).length,
+        earlyCount: inLatest.filter((f) => f.earlyBy).length,
         ...EMPTY_RECORD,
         dailyAttendancePercentage: latestPeriod?.value ?? null,
         statusKey: latestPeriod?.statusKey || "none",
@@ -419,6 +470,15 @@ export default function SatheeMitraAttendance({
         <div className="mx-5 mt-4 mb-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {notice}
         </div>
+      ) : null}
+
+      {!isCustomCentre ? (
+        <KendraTimingBar
+          centre={getCentreValueFromPortal(portalName) || mitras[0]?.centre || ""}
+          timings={timings}
+          canEdit={canEditTiming}
+          onSaved={(saved) => setTimings((prev) => [saved, ...prev.filter((t) => t.centreKey !== saved.centreKey)])}
+        />
       ) : null}
 
       {pendingMitras.length > 0 && !busy ? (
@@ -557,6 +617,7 @@ export default function SatheeMitraAttendance({
                               Late check-out
                             </span>
                           ) : null}
+                          <TimingTags flags={flagsFor(record, mitra)} reason={record.earlyLeaveReason} />
                         </div>
                       ) : (
                         <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${record.statusKey === "excellent"
@@ -573,6 +634,16 @@ export default function SatheeMitraAttendance({
                           {record.statusLabel || "—"}
                         </span>
                       )}
+                      {isPercentView && (record.lateCount || record.earlyCount) ? (
+                        <p className="mt-1.5 text-[11px] font-semibold text-rose-700">
+                          {[
+                            record.lateCount ? `Came late ${record.lateCount}×` : "",
+                            record.earlyCount ? `Left early ${record.earlyCount}×` : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      ) : null}
                     </td>
                     {canApprove ? (
                       <td className="px-5 py-4 text-center align-middle">

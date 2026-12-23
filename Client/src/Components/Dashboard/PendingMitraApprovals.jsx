@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Check, CheckCheck, Clock, Hourglass, Loader2, UserCheck } from "lucide-react";
 import { approveMitraAttendance } from "../../services/mitraAttendance";
 import { approveVishistAttendance } from "../../services/vishistAttendance";
 import { APPROVALS_CHANGED, usePendingApprovals } from "../../hooks/usePendingApprovals";
+import { fetchKendraTimings } from "../../services/kendraTimings";
+import { dayFlags, duration, timingFor } from "../../utils/kendraTimings";
 
 const formatLeft = (ms) => {
   const hours = Math.floor(ms / 3600000);
@@ -36,6 +38,17 @@ export function PendingMitraApprovals({ portalName, onReview }) {
   const [busy, setBusy] = useState(null); // key being approved, or "all"
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  // Late arrival / early leaving, shown before the admin approves.
+  const [timings, setTimings] = useState([]);
+  useEffect(() => {
+    let active = true;
+    fetchKendraTimings()
+      .then((rows) => active && setTimings(rows))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const changed = () => window.dispatchEvent(new Event(APPROVALS_CHANGED));
 
@@ -148,6 +161,25 @@ export function PendingMitraApprovals({ portalName, onReview }) {
                           .filter(Boolean)
                           .join(" · ")}
                   </p>
+                  {isMitra
+                    ? (() => {
+                        const f = dayFlags(r, timingFor(r.centre || portalName, timings));
+                        if (!f.lateBy && !f.earlyBy) return null;
+                        return (
+                          <p className="mt-0.5 text-xs font-semibold text-rose-700">
+                            {[f.lateBy ? `Came late ${duration(f.lateBy)}` : "", f.earlyBy ? `Left early ${duration(f.earlyBy)}` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            {f.earlyBy ? (
+                              <span className="font-normal text-slate-600">
+                                {" "}
+                                — {r.earlyLeaveReason ? `reason: “${r.earlyLeaveReason}”` : "no reason given"}
+                              </span>
+                            ) : null}
+                          </p>
+                        );
+                      })()
+                    : null}
                 </div>
                 <button
                   type="button"

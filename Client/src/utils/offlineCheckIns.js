@@ -42,7 +42,7 @@ const tx = async (mode, run) => {
 };
 
 /** Keeps one check-in on the phone (a retake of the same day/type replaces it). */
-export const queueCheckIn = ({ userId, date, type, file, position, capturedAt, profile }) =>
+export const queueCheckIn = ({ userId, date, type, file, position, capturedAt, profile, earlyReason = "" }) =>
   tx("readwrite", (store) =>
     store.put({
       key: `${userId}|${date}|${type}`,
@@ -54,6 +54,7 @@ export const queueCheckIn = ({ userId, date, type, file, position, capturedAt, p
       position: position || null,
       capturedAt,
       profile,
+      earlyReason,
     })
   );
 
@@ -98,6 +99,7 @@ export const flushCheckIns = () => {
           file: new File([item.blob], item.fileName, { type: item.blob.type || "image/jpeg" }),
           position: item.position,
           capturedAt: item.capturedAt,
+          earlyReason: item.earlyReason || "",
         });
         await removeQueued(item.key);
         window.dispatchEvent(new CustomEvent("sathee-checkin-sent", { detail: { item, record } }));
