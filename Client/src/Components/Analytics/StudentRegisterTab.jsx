@@ -186,7 +186,7 @@ export default function StudentRegisterTab({ portalName }) {
 
       {!loading && !result.error && showAll ? (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[720px] text-sm text-slate-800">
             <thead className="bg-slate-50 text-left text-slate-600">
               <tr>
                 <th className="px-3 py-2 font-semibold">Centre</th>
@@ -199,7 +199,7 @@ export default function StudentRegisterTab({ portalName }) {
               {comparison.map((c) => (
                 <tr key={c.name} className="border-t border-slate-100">
                   <td className="px-3 py-2 font-medium text-slate-800">{c.name}</td>
-                  <td className="px-3 py-2">{c.total}</td>
+                  <td className="px-3 py-2 font-semibold text-slate-900">{c.total}</td>
                   {GROUPS.map((g) => (
                     <td key={g.key} className={`px-3 py-2 ${c.counts[g.key] && g.key !== "regular" ? "font-semibold text-red-700" : "text-slate-700"}`}>
                       {c.counts[g.key]}
@@ -294,7 +294,7 @@ export default function StudentRegisterTab({ portalName }) {
               <p className="px-4 py-10 text-center text-sm text-slate-500">No class attendance was taken this month.</p>
             ) : (
               <div className="max-h-[70vh] overflow-auto">
-                <table className="border-separate border-spacing-0 text-sm">
+                <table className="border-separate border-spacing-0 text-sm text-slate-800">
                   <thead>
                     <tr className="text-left text-xs text-slate-600">
                       <th className="sticky left-0 top-0 z-20 min-w-[11rem] border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold">Student</th>
