@@ -201,8 +201,8 @@ A **test** is just a named container per course and centre (auto-numbered). The 
 | What happened that day | Counted as |
 |---|---|
 | Checked in + checked out + **approved by Admin** | Present |
-| In + out, waiting for approval (within 24 h of check-out) | Not counted yet |
-| In + out, never approved within 24 h | Absent |
+| In + out, waiting for approval (within 7 days of check-out) | Not counted yet |
+| In + out, never approved within 7 days | Absent |
 | Checked in, never checked out | Absent |
 | Nothing, on a working day | Absent |
 | Approved leave / day off / today | Not counted |
@@ -456,7 +456,7 @@ Partner and Mitra data is always filtered to their own centre on the server.
 | View student analytics and dashboards | ✔ | own | own |
 | Take class (student) attendance (today or up to 2 days late) | ✔ (API) | — | ✔ |
 | Check in / check out with selfie (GPS-checked) | — | — | ✔ |
-| Approve SATHEE MITRA attendance (within 24 h of check-out) | ✔ | — | — |
+| Approve SATHEE MITRA attendance (within 7 days of check-out) | ✔ | — | — |
 | Record SATHEE VISHIST visits ("Did they come?") | ✔ | — | ✔ |
 | Approve SATHEE VISHIST visits | ✔ | — | — |
 | View Mitra attendance | ✔ | own | own |
@@ -498,7 +498,7 @@ Admin sidebar: **Dashboard, Attendance Record, Progress and Analytics, Users & R
 - **Quick Actions:** *Add Students*, *View Attendance*, *View Timetable*, *View Schedule*.
 - **Students by Course:** bar chart over the eight courses; hover shows student names.
 - **Attendance pie:** Daily / Weekly / Monthly toggle for the centre (present vs absent, with percentage).
-- **Waiting for your approval:** every SATHEE MITRA day (checked in and out, most urgent first, with both selfies and time left in the 24-hour window) and SATHEE VISHIST visit waiting for approval, each with **Approve**, plus **Approve all**. SATHEE MITRAs checked in but not out yet are listed as coming. A red number on **Attendance Record** in the menu shows the same count on every admin page.
+- **Waiting for your approval:** every SATHEE MITRA day (checked in and out, most urgent first, with both selfies and time left in the 7-day window) and SATHEE VISHIST visit waiting for approval, each with **Approve**, plus **Approve all**. SATHEE MITRAs checked in but not out yet are listed as coming. A red number on **Attendance Record** in the menu shows the same count on every admin page.
 - **Batch Exam Progress:** one bar per course, the average of each student's latest weekly (`performance`) test percentage per subject. Colours: 80+ dark green, 60–79 green, 40–59 yellow, 25–39 orange, under 25 red; "No Students" when empty.
 
 **Timetable modal (upload, replace, remove)**
@@ -518,7 +518,7 @@ Admin sidebar: **Dashboard, Attendance Record, Progress and Analytics, Users & R
 Filters: **Type** (Daily / Weekly / Monthly), **Centre** (fixed to the portal's own centre), **Role** (Student, SATHEE MITRA, SATHEE VISHIST), then **Show attendance**. Search, a date picker (Daily and Mitra views) and **Export (XLSX or SVG)** are in the toolbar.
 
 - **Students:** Daily shows the Monday–Sunday week containing the chosen date; Weekly shows Week 1..n of the month; Monthly shows Jan–Dec. Weekly/monthly figures average the daily percentages. Each row shows %, a bar and a status (Excellent / Good / Average / Low). Export columns: `#`, Day/Week/Month, `Attendance (%)`, `Status`.
-- **SATHEE MITRA:** Daily table with check-in and check-out selfies, times, GPS distance, the day's state (Present / Waiting for approval / No check-out / Absent / Leave) and a **Late check-out** tag. **Mark Attendance** approves a day (`PATCH /api/mitra-attendance/:userId/approve`); it needs both selfies and turns to **Expired** 24 hours after check-out. Weekly/Monthly show the last 5 weeks/months using the rule in [§4.5](#45-attendance-kinds). Export is not yet available for this view.
+- **SATHEE MITRA:** Daily table with check-in and check-out selfies, times, GPS distance, the day's state (Present / Waiting for approval / No check-out / Absent / Leave) and a **Late check-out** tag. **Mark Attendance** approves a day (`PATCH /api/mitra-attendance/:userId/approve`); it needs both selfies and turns to **Expired** 7 days after check-out. Weekly/Monthly show the last 5 weeks/months using the rule in [§4.5](#45-attendance-kinds). Export is not yet available for this view.
 - **SATHEE VISHIST:** the last 30 days of recorded visits (with class time), Approve / Approve all, and a note about visit days nobody answered. Weekly/Monthly are not available.
 - **Leave Requests** (button → `/leave-requests`): cards with name, email, from/to dates, centre, reason and status, sorted newest first, with search and sort. **Approve** or **Reject** a *Pending* request; once reviewed it is locked (no comment field). Statuses: pending, approved, rejected.
 
@@ -645,7 +645,7 @@ A header bar offers **Attendance ▾** (My Attendance / Vishist Attendance), **M
 - If anything fails, the selfie is kept, so **Try again** needs no new photo. With **no internet**, the check-in is saved on the phone with the time the selfie was taken and sent automatically when the network is back (accepted within 24 hours).
 - **Forgot to check out?** The next time the card opens it asks for that day's check-out selfie first (**Check out for Tuesday**), tagged *Late check-out*; then today's check-in works.
 - On a laptop or computer the card says to check in from a phone (no GPS on computers).
-- An Admin must **approve** the day within 24 hours of check-out for it to count as Present. **My month** shows the calendar, attendance %, present / waiting / absent / leave.
+- An Admin must **approve** the day within 7 days of check-out for it to count as Present. **My month** shows the calendar, attendance %, present / waiting / absent / leave.
 
 **SATHEE VISHIST visits**
 - On a Vishist's visit day (after their visit time, if set) the SATHEE MITRA sees "**Did <name> come?**": **Yes, came** (optional topic and in-app photo) or **Didn't come**. Unanswered visits stay for 7 days. Only an Admin approves.

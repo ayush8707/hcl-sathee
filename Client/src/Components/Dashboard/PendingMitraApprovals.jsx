@@ -7,8 +7,10 @@ import { fetchKendraTimings } from "../../services/kendraTimings";
 import { dayFlags, duration, timingFor } from "../../utils/kendraTimings";
 
 const formatLeft = (ms) => {
-  const hours = Math.floor(ms / 3600000);
+  const days = Math.floor(ms / 86400000);
+  const hours = Math.floor((ms % 86400000) / 3600000);
   const minutes = Math.floor((ms % 3600000) / 60000);
+  if (days) return `${days} day${days === 1 ? "" : "s"} ${hours} h`;
   return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
 };
 const time = (value) =>
@@ -28,7 +30,7 @@ function Photo({ url, alt }) {
 /**
  * Admin reminder: everything at this centre that is waiting for the admin's
  * approval, approvable right here.
- *  - SATHEE MITRA days (checked in and out): within 24 hours of check-out,
+ *  - SATHEE MITRA days (checked in and out): within 7 days of check-out,
  *    after that they can't be approved, so the most urgent come first.
  *  - SATHEE MITRAs checked in but not out yet (shown, approved later).
  *  - SATHEE Vishist visits recorded as "came".
@@ -98,7 +100,7 @@ export function PendingMitraApprovals({ portalName, onReview }) {
             </h3>
             {ready.length ? (
               <p className="text-sm text-amber-800">
-                SATHEE MITRA days can only be approved within 24 hours of check-out. The first one closes in{" "}
+                SATHEE MITRA days can be approved up to 7 days after check-out. The first one closes in{" "}
                 <b>{formatLeft(ready[0].msLeft)}</b>.
               </p>
             ) : null}

@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchMitraAttendanceRange } from "../services/mitraAttendance";
 import { fetchVishistAttendanceRange } from "../services/vishistAttendance";
 import { getCentreValueFromPortal, matchesPortalCentre } from "../utils/portalMapping";
+import { APPROVAL_WINDOW_MS } from "../utils/mitraAttendancePolicy";
 
-/** A SATHEE MITRA day can only be approved within 24 hours of check-out (server rule). */
-export const APPROVAL_WINDOW_MS = 24 * 60 * 60 * 1000;
+// A SATHEE MITRA day can be approved up to 7 days after check-out (server rule).
+export { APPROVAL_WINDOW_MS };
+const APPROVAL_WINDOW_DAYS = Math.ceil(APPROVAL_WINDOW_MS / 86400000);
 const VISHIST_DAYS = 30;
 const REFRESH_MS = 5 * 60 * 1000;
 // Fired after an approval so the menu badge and the dashboard card agree.
@@ -23,7 +25,7 @@ const daysAgo = (n) => {
 /**
  * What the admin still has to approve at this portal's centre:
  *  ready     SATHEE MITRA days checked in and out, not approved, still inside
- *            the 24-hour window (most urgent first)
+ *            the 7-day window (most urgent first)
  *  waiting   checked in today, not checked out yet (approve after check-out)
  *  vishist   SATHEE Vishist visits recorded as "came", not approved yet
  * `count` = ready + vishist (what the admin can act on now).
@@ -35,7 +37,7 @@ export function usePendingApprovals(portalName, enabled = true) {
     if (!enabled || !portalName) return;
     const centre = getCentreValueFromPortal(portalName) || "";
     const [mitra, vishist] = await Promise.all([
-      fetchMitraAttendanceRange(daysAgo(2), daysAgo(0)).catch(() => []),
+      fetchMitraAttendanceRange(daysAgo(APPROVAL_WINDOW_DAYS + 1), daysAgo(0)).catch(() => []),
       fetchVishistAttendanceRange(daysAgo(VISHIST_DAYS - 1), daysAgo(0), centre).catch(() => []),
     ]);
     const now = Date.now();

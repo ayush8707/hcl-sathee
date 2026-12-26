@@ -9,7 +9,7 @@ import {
 } from "../../services/mitraAttendance";
 import TableStatusRow from "../common/TableStatusRow";
 import { fetchLeaveRequests } from "../../services/leaveRequests";
-import { DAY_STATE_LABELS, isoOf, mitraDayState, summarizeMitra } from "../../utils/mitraAttendancePolicy";
+import { APPROVAL_WINDOW_MS, DAY_STATE_LABELS, isoOf, mitraDayState, summarizeMitra } from "../../utils/mitraAttendancePolicy";
 import KendraTimingBar from "./KendraTimingBar";
 import { fetchKendraTimings } from "../../services/kendraTimings";
 import { dayFlags, duration, timingFor } from "../../utils/kendraTimings";
@@ -222,7 +222,7 @@ export default function SatheeMitraAttendance({
   const [notice, setNotice] = useState("");
   const [photo, setPhoto] = useState(null); // { url, title } shown full size
   const [monthOf, setMonthOf] = useState(null); // SATHEE MITRA whose month calendar is open
-  // When the records were loaded; the 24-hour approval window is judged from it.
+  // When the records were loaded; the 7-day approval window is judged from it.
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   // Kendra opening hours: late arrival / early leaving are judged from them.
   const [timings, setTimings] = useState([]);
@@ -429,9 +429,9 @@ export default function SatheeMitraAttendance({
     }
   };
 
-  // Approval needs both photos; the 24-hour window starts at check-out.
+  // Approval needs both photos; the 7-day window starts at check-out.
   const isExpired = (record) =>
-    loadedAt - new Date(record.departureTime).getTime() > 24 * 60 * 60 * 1000;
+    loadedAt - new Date(record.departureTime).getTime() > APPROVAL_WINDOW_MS;
   const pendingMitras =
     canApprove && activeTab === "daily"
       ? rows.filter((mitra) => {
@@ -485,7 +485,7 @@ export default function SatheeMitraAttendance({
         <div className="mx-5 mt-4 mb-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-sm text-amber-800">
             <b>{pendingMitras.length}</b> SATHEE MITRA checked in and out and {pendingMitras.length === 1 ? "is" : "are"} waiting
-            for approval. Approve within 24 hours of check-out, or it expires.
+            for approval. Approve within 7 days of check-out, or it expires.
           </p>
           <button
             type="button"
