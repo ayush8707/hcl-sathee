@@ -77,7 +77,8 @@ const toApiRecord = (row) => {
   };
 };
 
-const APPROVAL_WINDOW_HOURS = 24;
+// The admin can approve a SATHEE MITRA day up to 7 days after check-out.
+const APPROVAL_WINDOW_HOURS = 7 * 24;
 
 const approveAttendance = async (userId, date, approvedBy) => {
   const supabase = getSupabase();
@@ -113,10 +114,10 @@ const approveAttendance = async (userId, date, approvedBy) => {
     throw err;
   }
 
-  // The 24-hour approval window starts at check-out.
+  // The 7-day approval window starts at check-out.
   const hoursSince = (Date.now() - toDate(existing.departure_time).getTime()) / (1000 * 60 * 60);
   if (hoursSince > APPROVAL_WINDOW_HOURS) {
-    const err = new Error("Approval window has expired (24 hours after check-out)");
+    const err = new Error("Approval window has expired (7 days after check-out)");
     err.status = 400;
     throw err;
   }

@@ -6,7 +6,7 @@
  * the same once approved.
  *
  *   present      in + out + approved
- *   pending      in + out, waiting for approval (still inside the 24 hours)
+ *   pending      in + out, waiting for approval (still inside the 7 days)
  *   notApproved  in + out, never approved in time       -> counts as absent
  *   noCheckout   checked in, never checked out (past day) -> counts as absent
  *   inProgress   checked in today, not out yet           -> not counted yet
@@ -20,7 +20,8 @@
  */
 import { WEEKDAYS } from "./availableDays";
 
-export const APPROVAL_WINDOW_MS = 24 * 60 * 60 * 1000;
+// The admin can approve a day up to 7 days after check-out (server rule).
+export const APPROVAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const pad = (n) => String(n).padStart(2, "0");
 export const isoOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
