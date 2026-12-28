@@ -108,11 +108,11 @@ function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
       setSaving(false);
     }
   };
-  const sendBack = async () => {
+  const sendBack = async (text = note) => {
     setSaving(true);
     setError("");
     try {
-      onSaved(await sendBackVishistSession(entry.id, note));
+      onSaved(await sendBackVishistSession(entry.id, text));
       setSendingBack(false);
       setNote("");
     } catch (err) {
@@ -169,7 +169,13 @@ function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
       ) : (
         <div className="mt-2 text-sm text-slate-800">
           {noTopic ? (
-            <p className="font-semibold text-amber-800">Topic not written</p>
+            <p className="font-semibold text-amber-800">
+              {isAdmin
+                ? state === "sentBack"
+                  ? "Topic not written yet · waiting for the SATHEE MITRA to write it"
+                  : "Topic not written by the SATHEE MITRA"
+                : "Topic not written"}
+            </p>
           ) : (
             <p>
               <BookOpen size={14} className="mr-1 inline text-slate-500" />
@@ -198,13 +204,18 @@ function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
               </a>
             ) : null}
             {entry.markedByName ? <span className="text-slate-500">Recorded by {entry.markedByName}</span> : null}
-            {mayEdit ? (
+            {mayEdit && isAdmin ? (
+              // The SATHEE MITRA writes the diary; the admin only corrects it, rarely.
+              <button type="button" onClick={startEdit} className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-700 hover:underline" title="Correct this session yourself">
+                <Pencil size={11} /> Edit
+              </button>
+            ) : mayEdit ? (
               <button
                 type="button"
                 onClick={startEdit}
-                className={`inline-flex items-center gap-1 font-semibold ${noTopic || (state === "sentBack" && !isAdmin) ? "rounded-lg bg-amber-500 px-2.5 py-1 text-white" : "text-blue-700 hover:underline"}`}
+                className={`inline-flex items-center gap-1 font-semibold ${noTopic || state === "sentBack" ? "rounded-lg bg-amber-500 px-2.5 py-1 text-white" : "text-blue-700 hover:underline"}`}
               >
-                <Pencil size={12} /> {noTopic ? "Add what was taught" : state === "sentBack" && !isAdmin ? "Correct it" : "Edit"}
+                <Pencil size={12} /> {noTopic ? "Add what was taught" : state === "sentBack" ? "Correct it" : "Edit"}
               </button>
             ) : canEdit && state === "approved" ? (
               <span className="inline-flex items-center gap-1 text-slate-500"><Lock size={12} /> Approved, locked</span>
@@ -220,20 +231,32 @@ function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
                   placeholder="What should be corrected? e.g. write the chapter"
                   className="min-w-[14rem] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400"
                 />
-                <button type="button" onClick={sendBack} disabled={saving || note.trim().length < 3} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" onClick={() => sendBack()} disabled={saving || note.trim().length < 3} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
                   Send back
                 </button>
                 <button type="button" onClick={() => setSendingBack(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700">
                   Cancel
                 </button>
               </div>
+            ) : noTopic ? (
+              state === "waiting" ? (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={() => sendBack("Please write what was taught in this session (topic, and chapter if possible).")}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    <Undo2 size={14} /> Send back to SATHEE MITRA to write the topic
+                  </button>
+                </div>
+              ) : null
             ) : (
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={approve}
-                  disabled={saving || noTopic}
-                  title={noTopic ? "Add what was taught first" : undefined}
+                  disabled={saving}
                   className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   <Check size={14} /> Approve
