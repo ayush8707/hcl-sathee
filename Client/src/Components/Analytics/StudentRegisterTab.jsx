@@ -12,6 +12,9 @@ import { OUTCOME_LABELS } from "../../utils/followUpOutcomes";
 import { absenceMessage, whatsappLink } from "../../utils/whatsapp";
 import { isActiveStudent } from "../../utils/studentStatus";
 import { getApiErrorMessage } from "../../utils/apiRequest";
+import { fetchHolidays } from "../../services/holidays";
+import { holidaySetFor } from "../../utils/workingDays";
+import HolidaysPanel from "./HolidaysPanel";
 
 const TONES = {
   emerald: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -104,6 +107,18 @@ export default function StudentRegisterTab({ portalName }) {
     };
   }, [range, centreParam, requestKey]);
 
+  // Holidays: not counted, like Sundays (every other working day is).
+  const [holidayList, setHolidayList] = useState([]);
+  useEffect(() => {
+    let live = true;
+    fetchHolidays(range)
+      .then((rows) => live && setHolidayList(rows))
+      .catch(() => live && setHolidayList([]));
+    return () => {
+      live = false;
+    };
+  }, [range]);
+
   const [followUps, setFollowUps] = useState({ key: "", list: [] });
   useEffect(() => {
     let live = true;
@@ -134,8 +149,11 @@ export default function StudentRegisterTab({ portalName }) {
   const centreStudents = useMemo(() => allCentreStudents.filter(isActiveStudent), [allCentreStudents]);
   const leftStudents = useMemo(() => allCentreStudents.filter((s) => !isActiveStudent(s)), [allCentreStudents]);
   const register = useMemo(
-    () => (loading || showAll ? null : buildRegister({ students: centreStudents, days: result.days, ...range })),
-    [loading, showAll, centreStudents, result.days, range]
+    () =>
+      loading || showAll
+        ? null
+        : buildRegister({ students: centreStudents, days: result.days, ...range, holidays: holidaySetFor(portalName, holidayList) }),
+    [loading, showAll, centreStudents, result.days, range, portalName, holidayList]
   );
 
   // Admin: every centre side by side.
@@ -151,14 +169,14 @@ export default function StudentRegisterTab({ portalName }) {
     }
     return [...byCentre.values()]
       .map(({ name, students: list, left, key }) => {
-        const r = buildRegister({ students: list, days: result.days, ...range });
+        const r = buildRegister({ students: list, days: result.days, ...range, holidays: holidaySetFor(name, holidayList) });
         const withPct = r.rows.filter((row) => row.pct != null);
         const avg = withPct.length ? Math.round(withPct.reduce((sum, row) => sum + row.pct, 0) / withPct.length) : null;
         const calls = followUps.list.filter((f) => getCanonicalCentreKey(f.centre) === key).length;
         return { name, total: list.length, counts: r.counts, avg, left, calls };
       })
       .sort((a, b) => (b.avg ?? -1) - (a.avg ?? -1));
-  }, [loading, showAll, students, result.days, range, followUps.list]);
+  }, [loading, showAll, students, result.days, range, followUps.list, holidayList]);
 
   const courses = useMemo(() => [...new Set((register?.rows || []).map((r) => r.course))].sort(), [register]);
   const visible = useMemo(() => {
@@ -258,9 +276,16 @@ export default function StudentRegisterTab({ portalName }) {
         ) : null}
       </div>
       <p className="text-xs text-slate-500">
-        % = days present ÷ days class attendance was taken for the student&apos;s course (since they joined). A day
-        their class was held but they were not marked counts as not present and shows as “–”.
+        % = days present ÷ working days since the student joined. Every day except Sundays and holidays counts; a day
+        their class was held but they were not marked, or no attendance was taken at all, counts as not present (“–”).
       </p>
+      <HolidaysPanel
+        holidays={holidayList}
+        centre={showAll ? "" : getCentreValueFromPortal(portalName) || portalName}
+        {...range}
+        canEdit={isAdmin}
+        onChange={setHolidayList}
+      />
 
       {loading ? <p className="text-sm text-slate-500">Loading register…</p> : null}
       {!loading && result.error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{result.error}</p> : null}
@@ -300,6 +325,13 @@ export default function StudentRegisterTab({ portalName }) {
 
       {!loading && !result.error && register ? (
         <>
+          {register.noAttendanceDays.length ? (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
+              <b>No attendance was taken on {register.noAttendanceDays.length} working day{register.noAttendanceDays.length === 1 ? "" : "s"}:</b>{" "}
+              {register.noAttendanceDays.map(short).join(", ")}. These count as not present for every student. If the Kendra
+              was closed, the admin can add the day as a holiday.
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {GROUPS.map((g) => (
               <button
@@ -407,7 +439,11 @@ export default function StudentRegisterTab({ portalName }) {
                       <th className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">Last came</th>
                       <th className="sticky top-0 z-10 min-w-[10rem] border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">Last call</th>
                       {register.dates.map((d) => (
-                        <th key={d} className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-0.5 py-1 text-center font-medium">
+                        <th
+                          key={d}
+                          title={register.noAttendanceDays.includes(d) ? "No attendance taken this day" : undefined}
+                          className={`sticky top-0 z-10 border-b border-slate-200 px-0.5 py-1 text-center font-medium ${register.noAttendanceDays.includes(d) ? "bg-red-100 text-red-800" : "bg-slate-50"}`}
+                        >
                           <div className="text-[10px] text-slate-400">{weekday(d)}</div>
                           <div>{Number(d.slice(8))}</div>
                         </th>

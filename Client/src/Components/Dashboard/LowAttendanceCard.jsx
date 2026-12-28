@@ -4,6 +4,8 @@ import { fetchAttendanceDetail } from "../../services/dailySubjectAttendance";
 import { normalizeCourseCode } from "../../utils/courseSubjects";
 import { LOW_ATTENDANCE, studentAttendance } from "../../utils/kendraReport";
 import { downloadTableXlsx } from "../../utils/exportTable";
+import { fetchHolidays } from "../../services/holidays";
+import { holidaySetFor } from "../../utils/workingDays";
 
 const WINDOW_DAYS = 30;
 const SHOWN = 8;
@@ -28,6 +30,16 @@ export function LowAttendanceCard({ students = [], portalName, loadingStudents =
   const [records, setRecords] = useState(null);
   const [error, setError] = useState("");
   const [range] = useState(lastDays);
+  const [holidayList, setHolidayList] = useState([]);
+  useEffect(() => {
+    let active = true;
+    fetchHolidays(range)
+      .then((rows) => active && setHolidayList(rows))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [range]);
 
   useEffect(() => {
     let active = true;
@@ -42,10 +54,10 @@ export function LowAttendanceCard({ students = [], portalName, loadingStudents =
   const low = useMemo(() => {
     if (!records) return [];
     const withCourse = students.map((s) => ({ ...s, courseCode: normalizeCourseCode(s.course) }));
-    return studentAttendance(withCourse, records, range)
+    return studentAttendance(withCourse, records, range, { holidays: holidaySetFor(portalName, holidayList) })
       .filter((a) => a.percentage != null && a.percentage < LOW_ATTENDANCE)
       .sort((a, b) => a.percentage - b.percentage || b.longestAbsence - a.longestAbsence);
-  }, [records, students, range]);
+  }, [records, students, range, portalName, holidayList]);
 
   const loading = loadingStudents || (records == null && !error);
 

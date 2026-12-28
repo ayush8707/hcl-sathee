@@ -1,5 +1,6 @@
 // Student Register (Progress and Analytics): who comes, who doesn't.
 import { normalizeCourseCode } from "./courseSubjects";
+import { classDays as workingClassDays } from "./workingDays";
 
 export const GROUPS = [
   { key: "regular", label: "Regular", hint: "75% or more", tone: "emerald" },
@@ -30,12 +31,13 @@ const groupOf = ({ marked, present, pct }) => {
 
 /**
  * students: the centre's students. days: [{ studentId, date, present }].
- * A course's "class days" are the days attendance was taken for any of its
- * students. A student's % = days present ÷ class days of their course since
- * they joined, so a day nobody marked them counts as not present (it shows
- * as "–", not hidden).
+ * A course's "class days" are every working day (not Sunday, not a holiday)
+ * plus any day attendance was taken for it (utils/workingDays). A student's
+ * % = days present ÷ class days since they joined, so a day nobody marked
+ * them, or nobody took attendance at all, counts as not present ("–").
+ * `noAttendanceDays`: working days with no attendance taken for anyone.
  */
-export const buildRegister = ({ students, days, from, to }) => {
+export const buildRegister = ({ students, days, from, to, holidays = new Set(), today }) => {
   const byStudent = new Map();
   for (const d of days) {
     if (d.date < from || d.date > to) continue;
@@ -45,15 +47,23 @@ export const buildRegister = ({ students, days, from, to }) => {
   }
 
   const withCourse = students.map((s) => ({ student: s, course: normalizeCourseCode(s.course) || "Other" }));
-  const classDays = new Map(); // course -> Set(date)
+  const taken = new Map(); // course -> Set(date attendance was taken)
   for (const { student, course } of withCourse) {
+    if (!taken.has(course)) taken.set(course, new Set());
     const mine = byStudent.get(String(student.id));
     if (!mine) continue;
-    if (!classDays.has(course)) classDays.set(course, new Set());
-    for (const date of mine.keys()) classDays.get(course).add(date);
+    for (const date of mine.keys()) taken.get(course).add(date);
   }
+  const classDays = new Map(
+    [...taken.entries()].map(([course, takenDates]) => [
+      course,
+      new Set(workingClassDays({ from, to, holidays, takenDates, ...(today ? { today } : {}) })),
+    ])
+  );
 
   const allDates = [...new Set([...classDays.values()].flatMap((s) => [...s]))].sort();
+  const anyTaken = new Set([...taken.values()].flatMap((s) => [...s]));
+  const noAttendanceDays = allDates.filter((d) => !anyTaken.has(d));
 
   const rows = withCourse.map(({ student, course }) => {
     const mine = byStudent.get(String(student.id)) || new Map();
@@ -85,7 +95,7 @@ export const buildRegister = ({ students, days, from, to }) => {
 
   rows.sort((a, b) => (a.pct ?? -1) - (b.pct ?? -1) || b.missedInARow - a.missedInARow || String(a.student.name).localeCompare(String(b.student.name)));
   const counts = Object.fromEntries(GROUPS.map((g) => [g.key, rows.filter((r) => r.group === g.key).length]));
-  return { rows, dates: allDates, counts };
+  return { rows, dates: allDates, counts, noAttendanceDays };
 };
 
 /** Students of courses that had class `date` who were not present: marked absent, or not marked. */

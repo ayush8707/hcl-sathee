@@ -194,7 +194,7 @@ A **test** is just a named container per course and centre (auto-numbered). The 
 | **SATHEE MITRA attendance** | The SATHEE MITRA themselves | The SATHEE MITRA: in-app selfie for check-in and check-out, GPS-checked | Selfie + location (required) | `mitra_attendances` |
 | **SATHEE VISHIST attendance** | A visiting teacher's visit | The Kendra's SATHEE MITRA ("Did they come?" card, or inside the class card for teachers named in the timetable) | Optional photo | `vishist_attendances` |
 
-**Student attendance %:** `present days ÷ days attendance was taken`; weekly/monthly views average each day's percentage (days without records count as 0 in the Kendra Report). Status bands used everywhere: **90+ Excellent, 85–89 Good, 80–84 Average, below 80 Low**.
+**Student attendance %:** `days present ÷ working days since the student joined`. A student is present on a day if marked present in at least one class. Working days are every day except Sundays and Kendra holidays (added by the admin on Progress and Analytics; `kendra_holidays.sql`), up to yesterday, plus any day attendance was taken (today included once taken). A working day the student wasn't marked, or nobody took attendance, counts as not present. The Daily Attendance chart uses `students present ÷ all enrolled students` per working day, showing unmarked students in grey. Students marked Left are not counted. Status bands used everywhere: **90+ Excellent, 85–89 Good, 80–84 Average, below 80 Low**.
 
 **SATHEE MITRA attendance rule** (`Client/src/utils/mitraAttendancePolicy.js`, used by every screen):
 
@@ -587,7 +587,7 @@ A printable report for the current centre.
    1. **Summary:** students, new admissions, average attendance, average test score, tests held and students at risk (attendance below 75% or average score below 35%), with the change against the previous period.
    2. For week and month reports, per course:
       - **Performance:** an average-score trend line, plus student × subject tables for the first four Performance tests in range (and, for Month, every Pre-Mid test). Cells show `obtained/total`, "Not Opted" if the subject was not chosen, and "0/0" if enrolled but no mark.
-      - **Attendance:** a daily attendance trend up to today (days with no records count as 0%) and a per-student table with attendance % (present days ÷ days attendance was taken).
+      - **Attendance:** a daily attendance trend up to today (days with no records count as 0%) and a per-student table with attendance % (present days ÷ working days since joining, see §4.5).
       - Courses with no students are listed in one line.
    3. For year reports, a **Year overview**: month-by-month attendance and average score, plus a per-student table (attendance, average score, tests taken) for each course.
    4. **Student engagement:** attendance spread (90%+, 75–89%, below 75%, none), students needing attention, low attendance with the longest absence streak, top and bottom 5 students, subject-wise average marks.
