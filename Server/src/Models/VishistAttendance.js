@@ -25,6 +25,9 @@ const toApiRecord = (row) => {
     // Teaching diary (vishist_diary.sql).
     chapter: row.chapter ?? null,
     homework: row.homework ?? null,
+    // "Did the students understand?" 1-5 + comment (vishist_feedback.sql).
+    rating: row.rating ?? null,
+    feedback: row.feedback ?? null,
     photoUrl: row.photo_url ?? null,
     photoPath: row.photo_path ?? null,
     markedByUserId: row.marked_by_user_id ?? null,
@@ -49,6 +52,8 @@ const create = async ({
   topicTaught,
   chapter = "",
   homework = "",
+  rating = null,
+  feedback = "",
   date,
   file,
   markedByUserId,
@@ -100,13 +105,17 @@ const create = async ({
   if (timeSlot) payload.time_slot = timeSlot;
   if (came && chapter) payload.chapter = chapter;
   if (came && homework) payload.homework = homework;
+  if (came && rating) payload.rating = rating;
+  if (came && feedback) payload.feedback = feedback;
 
   const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
   let { data, error } = await insert(payload);
-  if (error && /chapter|homework/i.test(error.message || "")) {
-    // vishist_diary.sql not run yet: save the visit without chapter/homework.
+  if (error && /chapter|homework|rating|feedback/i.test(error.message || "")) {
+    // vishist_diary.sql / vishist_feedback.sql not run yet: save the visit itself.
     delete payload.chapter;
     delete payload.homework;
+    delete payload.rating;
+    delete payload.feedback;
     ({ data, error } = await insert(payload));
   }
   if (error && payload.time_slot && /time_slot/i.test(error.message || "")) {
@@ -205,6 +214,8 @@ const createClassVisit = async ({
   topicTaught = "",
   chapter = "",
   homework = "",
+  rating = null,
+  feedback = "",
 }) => {
   const sameDay = (await findByDate(date, centre)).filter((r) => r.timeSlot);
   const duplicate = sameDay.find(
@@ -236,11 +247,15 @@ const createClassVisit = async ({
   };
   if (came && chapter) payload.chapter = chapter;
   if (came && homework) payload.homework = homework;
+  if (came && rating) payload.rating = rating;
+  if (came && feedback) payload.feedback = feedback;
   const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
   let { data, error } = await insert(payload);
-  if (error && /chapter|homework/i.test(error.message || "")) {
+  if (error && /chapter|homework|rating|feedback/i.test(error.message || "")) {
     delete payload.chapter;
     delete payload.homework;
+    delete payload.rating;
+    delete payload.feedback;
     ({ data, error } = await insert(payload));
   }
   if (error && /time_slot|teacher_name|vishist_user_id/i.test(error.message || "")) {
@@ -276,9 +291,20 @@ const findById = async (id) => {
 };
 
 /** Fill in or correct what was taught in a session. */
-const updateDiary = async (id, { topicTaught, chapter, homework }) => {
-  const patch = { topic_taught: topicTaught || null, chapter: chapter || null, homework: homework || null };
+const updateDiary = async (id, { topicTaught, chapter, homework, rating = null, feedback = "" }) => {
+  const patch = {
+    topic_taught: topicTaught || null,
+    chapter: chapter || null,
+    homework: homework || null,
+    rating: rating || null,
+    feedback: feedback || null,
+  };
   const { data, error } = await getSupabase().from(TABLE).update(patch).eq("id", id).select("*").single();
+  if (error && /rating|feedback/i.test(error.message || "")) {
+    const err = new Error("Session feedback needs a one-time database update: run Server/supabase/vishist_feedback.sql in Supabase.");
+    err.status = 400;
+    throw err;
+  }
   if (error && /chapter|homework/i.test(error.message || "")) {
     const err = new Error("The teaching diary needs a one-time database update: run Server/supabase/vishist_diary.sql in Supabase.");
     err.status = 400;

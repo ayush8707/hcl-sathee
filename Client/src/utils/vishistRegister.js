@@ -69,6 +69,9 @@ export const buildVishistRegister = ({ vishists, sessions, from, to, today }) =>
     const all = [...row.byDate.values()].flat();
     const held = all.filter(came);
     const cameOnDue = dueDays.filter((d) => cells[d] === "came").length;
+    const rated = held.filter((s) => Number(s.rating) >= 1);
+    const ratingSum = rated.reduce((n, s) => n + Number(s.rating), 0);
+    const avgRating = rated.length ? Math.round((ratingSum / rated.length) * 10) / 10 : null;
     let missedInARow = 0;
     for (let i = dueDays.length - 1; i >= 0 && cells[dueDays[i]] !== "came"; i -= 1) missedInARow += 1;
     return {
@@ -81,6 +84,10 @@ export const buildVishistRegister = ({ vishists, sessions, from, to, today }) =>
       sessions: held.length,
       topicsMissing: held.filter((s) => !String(s.topicTaught || "").trim()).length,
       cameOnDue,
+      avgRating,
+      ratedSessions: rated.length,
+      ratingSum,
+      lowRatings: rated.filter((s) => Number(s.rating) <= 2).length,
       pct: dueDays.length ? Math.round((cameOnDue / dueDays.length) * 100) : null,
       missedInARow,
     };
@@ -94,7 +101,11 @@ export const buildVishistRegister = ({ vishists, sessions, from, to, today }) =>
     topicsMissing: list.reduce((n, r) => n + r.topicsMissing, 0),
     due: list.reduce((n, r) => n + r.due, 0),
     cameDue: list.reduce((n, r) => n + r.cameOnDue, 0),
+    rated: list.reduce((n, r) => n + r.ratedSessions, 0),
+    lowRatings: list.reduce((n, r) => n + r.lowRatings, 0),
   };
+  const ratingSum = list.reduce((n, r) => n + r.ratingSum, 0);
+  totals.avgRating = totals.rated ? Math.round((ratingSum / totals.rated) * 10) / 10 : null;
   totals.pct = totals.due ? Math.round((totals.cameDue / totals.due) * 100) : null;
   return { rows: list, dates, totals };
 };

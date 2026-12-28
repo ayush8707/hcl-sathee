@@ -1,6 +1,10 @@
+import { RATING_LABELS } from "../../utils/vishistDiary";
+
 /**
  * "What was taught" for a SATHEE VISHIST session: topic (required), chapter
- * and homework / test given (optional). value = { topicTaught, chapter, homework }.
+ * and homework / test given (optional), and quick feedback: "Did the
+ * students understand?" 1-5 with a comment (optional).
+ * value = { topicTaught, chapter, homework, rating, feedback }.
  */
 export default function DiaryFields({ value, onChange, autoFocus = false }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value.slice(0, 300) });
@@ -28,6 +32,40 @@ export default function DiaryFields({ value, onChange, autoFocus = false }) {
           Homework / test given (optional)
           <input type="text" value={value.homework} onChange={set("homework")} placeholder="e.g. Exercise 5.2, Q1–10" className={`mt-1 ${input}`} />
         </label>
+      </div>
+      <div>
+        <p className="text-xs font-semibold text-slate-700">Did the students understand? (optional)</p>
+        <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Did the students understand?">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={value.rating === n}
+              aria-label={`${n} – ${RATING_LABELS[n]}`}
+              onClick={() => onChange({ ...value, rating: value.rating === n ? null : n })}
+              className={`flex min-w-[3.5rem] flex-col items-center rounded-lg border px-2 py-1 text-xs ${
+                value.rating === n
+                  ? n <= 2
+                    ? "border-red-400 bg-red-50 text-red-800"
+                    : n === 3
+                      ? "border-amber-400 bg-amber-50 text-amber-900"
+                      : "border-emerald-400 bg-emerald-50 text-emerald-800"
+                  : "border-slate-300 bg-white text-slate-600"
+              }`}
+            >
+              <span className="text-base font-bold">{n}</span>
+              <span>{RATING_LABELS[n]}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={value.feedback || ""}
+          onChange={set("feedback")}
+          placeholder="Comment (optional), e.g. students asked for more numericals"
+          className={`mt-2 ${input}`}
+        />
       </div>
     </div>
   );

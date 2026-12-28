@@ -7,7 +7,7 @@ import { buildVishistRegister, diaryEntries, isoOf } from "../../utils/vishistRe
 import { monthRange } from "../../utils/studentRegister";
 import { downloadTableXlsx } from "../../utils/exportTable";
 import { getApiErrorMessage } from "../../utils/apiRequest";
-import { diaryReady } from "../../utils/vishistDiary";
+import { RATING_LABELS, diaryReady } from "../../utils/vishistDiary";
 import DiaryFields from "../Attendance/DiaryFields";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -38,14 +38,34 @@ function Tile({ label, value, sub, tone }) {
   );
 }
 
+/** "4/5 · Mostly understood" pill, coloured by how well it went. */
+function RatingPill({ rating }) {
+  if (!rating) return null;
+  const tone = rating <= 2 ? "bg-red-50 text-red-800 ring-red-200" : rating === 3 ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200";
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`} title="Did the students understand?">
+      {"★".repeat(rating)}
+      <span className="opacity-40">{"★".repeat(5 - rating)}</span> {rating}/5 · {RATING_LABELS[rating]}
+    </span>
+  );
+}
+
+const ratingText = (avg) => (avg == null ? "—" : `${avg}/5`);
+
 /** One diary row: what was taught, editable by the admin / SATHEE MITRA. */
 function DiaryEntry({ entry, canEdit, onSaved }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState({ topicTaught: "", chapter: "", homework: "" });
+  const [value, setValue] = useState({ topicTaught: "", chapter: "", homework: "", rating: null, feedback: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const startEdit = () => {
-    setValue({ topicTaught: entry.topicTaught || "", chapter: entry.chapter || "", homework: entry.homework || "" });
+    setValue({
+      topicTaught: entry.topicTaught || "",
+      chapter: entry.chapter || "",
+      homework: entry.homework || "",
+      rating: entry.rating || null,
+      feedback: entry.feedback || "",
+    });
     setError("");
     setEditing(true);
   };
@@ -109,6 +129,14 @@ function DiaryEntry({ entry, canEdit, onSaved }) {
             </p>
           )}
           {entry.homework ? <p className="mt-0.5 text-xs text-slate-600">Homework / test: {entry.homework}</p> : null}
+          {entry.rating || entry.feedback ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <RatingPill rating={entry.rating} />
+              {entry.feedback ? <span className="text-xs italic text-slate-600">“{entry.feedback}”</span> : null}
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-slate-400">No feedback given</p>
+          )}
           {entry.repeatOf ? (
             <p className="mt-1 inline-block rounded bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-800">
               Same topic as on {short(entry.repeatOf)}
@@ -143,6 +171,7 @@ export default function VishistRegisterTab({ portalName }) {
   const [teacher, setTeacher] = useState("");
   const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
 
   const range = useMemo(() => monthRange(month), [month]);
   const showAll = isAdmin && scope === "all";
@@ -190,9 +219,10 @@ export default function VishistRegisterTab({ portalName }) {
       (e) =>
         (!teacher || (e.teacherName || e.vishistName) === teacher) &&
         (!subject || e.subject === subject) &&
+        (!lowOnly || (Number(e.rating) >= 1 && Number(e.rating) <= 2)) &&
         (!q || `${e.topicTaught || ""} ${e.chapter || ""} ${e.homework || ""}`.toLowerCase().includes(q))
     );
-  }, [entries, teacher, subject, search]);
+  }, [entries, teacher, subject, search, lowOnly]);
 
   const replaceSession = (updated) =>
     setResult((prev) => ({ ...prev, sessions: prev.sessions.map((s) => (s.id === updated.id ? { ...s, ...updated, studentsPresent: s.studentsPresent } : s)) }));
@@ -201,7 +231,7 @@ export default function VishistRegisterTab({ portalName }) {
     downloadTableXlsx({
       filename: `vishist-register-${month}`,
       sheetName: "Register",
-      headers: ["Teacher", "Subject", "Visit days", "Attendance %", "Visit days due", "Came", "Didn't come", "Not recorded", "Sessions", "Topics missing", ...register.dates.map(short)],
+      headers: ["Teacher", "Subject", "Visit days", "Attendance %", "Visit days due", "Came", "Didn't come", "Not recorded", "Sessions", "Topics missing", "Understood (avg of 5)", "Low ratings", ...register.dates.map(short)],
       rows: register.rows.map((r) => [
         r.name,
         r.subject || "",
@@ -213,6 +243,8 @@ export default function VishistRegisterTab({ portalName }) {
         r.missingDays,
         r.sessions,
         r.topicsMissing,
+        r.avgRating ?? "",
+        r.lowRatings,
         ...register.dates.map((d) => ({ came: "Came", absent: "Didn't come", missing: "Not recorded" })[r.cells[d]] || ""),
       ]),
     });
@@ -220,7 +252,7 @@ export default function VishistRegisterTab({ portalName }) {
     downloadTableXlsx({
       filename: `teaching-diary-${month}`,
       sheetName: "Diary",
-      headers: ["Date", "Time", "Teacher", "Subject", "Chapter", "Topic taught", "Homework / test", "Students present", "Same topic as", "Status", "Recorded by"],
+      headers: ["Date", "Time", "Teacher", "Subject", "Chapter", "Topic taught", "Homework / test", "Students present", "Understood (1-5)", "Feedback", "Same topic as", "Status", "Recorded by"],
       rows: visibleEntries.map((e) => [
         e.date,
         e.timeSlot || "",
@@ -230,6 +262,8 @@ export default function VishistRegisterTab({ portalName }) {
         e.topicTaught || "",
         e.homework || "",
         e.studentsPresent ?? "",
+        e.rating ? `${e.rating} – ${RATING_LABELS[e.rating]}` : "",
+        e.feedback || "",
         e.repeatOf || "",
         e.status === "approved" ? "Approved" : "Waiting for admin",
         e.markedByName || "",
@@ -274,7 +308,7 @@ export default function VishistRegisterTab({ portalName }) {
           <table className="w-full min-w-[760px] text-sm text-slate-800">
             <thead className="bg-slate-50 text-left text-slate-600">
               <tr>
-                {["Centre", "SATHEE VISHIST", "Attendance %", "Sessions held", "Didn't come", "Not recorded", "Topics missing"].map((h) => (
+                {["Centre", "SATHEE VISHIST", "Attendance %", "Sessions held", "Didn't come", "Not recorded", "Topics missing", "Understood (avg)"].map((h) => (
                   <th key={h} className="px-3 py-2 font-semibold">{h}</th>
                 ))}
               </tr>
@@ -289,10 +323,14 @@ export default function VishistRegisterTab({ portalName }) {
                   <td className={`px-3 py-2 ${c.absent ? "font-semibold text-red-700" : "text-slate-800"}`}>{c.absent}</td>
                   <td className={`px-3 py-2 ${c.missing ? "font-semibold text-amber-800" : "text-slate-800"}`}>{c.missing}</td>
                   <td className={`px-3 py-2 ${c.topicsMissing ? "font-semibold text-amber-800" : "text-slate-800"}`}>{c.topicsMissing}</td>
+                  <td className={`px-3 py-2 ${c.avgRating != null && c.avgRating < 3 ? "font-semibold text-red-700" : "text-slate-800"}`}>
+                    {ratingText(c.avgRating)}
+                    {c.rated ? <span className="ml-1 text-xs font-normal text-slate-500">({c.rated} rated)</span> : null}
+                  </td>
                 </tr>
               ))}
               {!comparison.length ? (
-                <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">No SATHEE VISHIST visits this month.</td></tr>
+                <tr><td colSpan={8} className="px-3 py-6 text-center text-slate-500">No SATHEE VISHIST visits this month.</td></tr>
               ) : null}
             </tbody>
           </table>
@@ -301,12 +339,18 @@ export default function VishistRegisterTab({ portalName }) {
 
       {!loading && !result.error && register && view === "register" ? (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Tile label="Attendance" value={register.totals.pct == null ? "—" : `${register.totals.pct}%`} sub="came ÷ visit days due" tone="slate" />
             <Tile label="Sessions held" value={register.totals.held} tone="emerald" />
             <Tile label="Didn't come" value={register.totals.absent} tone="red" />
             <Tile label="Not recorded" value={register.totals.missing} sub="visit day, nobody answered" tone="amber" />
             <Tile label="Topics missing" value={register.totals.topicsMissing} sub="session with no topic written" tone="amber" />
+            <Tile
+              label="Understood"
+              value={ratingText(register.totals.avgRating)}
+              sub={register.totals.rated ? `${register.totals.rated} sessions rated${register.totals.lowRatings ? ` · ${register.totals.lowRatings} low` : ""}` : "no sessions rated yet"}
+              tone={register.totals.avgRating != null && register.totals.avgRating < 3 ? "red" : "slate"}
+            />
           </div>
           {!register.rows.length ? (
             <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">
@@ -327,6 +371,7 @@ export default function VishistRegisterTab({ portalName }) {
                       <th className="sticky left-0 top-0 z-20 min-w-[12rem] border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold">Teacher</th>
                       <th className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">%</th>
                       <th className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold">Sessions</th>
+                      <th className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2 py-2 font-semibold" title="Did the students understand? Average of the rated sessions">Understood</th>
                       {register.dates.map((d) => (
                         <th key={d} className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-0.5 py-1 text-center font-medium">
                           <div className="text-[10px] text-slate-400">{weekday(d).slice(0, 2)}</div>
@@ -354,6 +399,10 @@ export default function VishistRegisterTab({ portalName }) {
                         <td className="border-b border-slate-100 px-2 py-1.5 text-center text-xs">
                           {r.sessions}
                           {r.topicsMissing ? <p className="text-[10px] font-semibold text-amber-800">{r.topicsMissing} no topic</p> : null}
+                        </td>
+                        <td className={`border-b border-slate-100 px-2 py-1.5 text-center text-xs font-semibold ${r.avgRating != null && r.avgRating < 3 ? "text-red-700" : "text-slate-800"}`}>
+                          {ratingText(r.avgRating)}
+                          {r.lowRatings ? <p className="text-[10px] font-semibold text-red-700">{r.lowRatings} low</p> : null}
                         </td>
                         {register.dates.map((d) => (
                           <td key={d} className="border-b border-slate-100 px-0.5 py-1.5 text-center"><Cell value={r.cells[d]} /></td>
@@ -388,6 +437,10 @@ export default function VishistRegisterTab({ portalName }) {
             <label className="relative">
               <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search topic" className="w-44 rounded-lg border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-sm text-slate-900 placeholder:text-slate-400" />
+            </label>
+            <label className="flex items-center gap-1.5 text-sm text-slate-700">
+              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
+              Only low ratings (1–2)
             </label>
             <span className="text-xs text-slate-500">{visibleEntries.length} sessions</span>
             <button type="button" onClick={downloadDiary} disabled={!visibleEntries.length} className="ml-auto inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">

@@ -7,7 +7,9 @@ const { classDateProblem } = require("../Utils/attendanceDates");
 const { matchVishist } = require("../Utils/teacherNames");
 const { formatVisitTime } = require("../Utils/visitTime");
 const DailySubjectAttendance = require("../Models/DailySubjectAttendance");
-const { MIN_TOPIC, attachStudentsPresent, diaryFields } = require("../Utils/vishistDiary");
+const { MIN_TOPIC, attachStudentsPresent, badRating, diaryFields } = require("../Utils/vishistDiary");
+
+const RATING_RANGE = "Rate the session from 1 to 5";
 const { toDateOnly } = require("../Utils/firestoreHelpers");
 
 const TOPIC_NEEDED = "Write the topic taught in this session (e.g. Laws of Motion – Newton's 2nd law)";
@@ -82,6 +84,7 @@ exports.markVishistAttendance = wrap(
     // Teaching diary: a session that happened needs what was taught.
     const diary = diaryFields(req.body);
     if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
 
     // The login token has no name, so look up who is recording this.
     const marker = req.user?.id ? await User.findById(req.user.id) : null;
@@ -93,9 +96,7 @@ exports.markVishistAttendance = wrap(
         vishistEmail: vishistUser.email,
         centre: vishistUser.centre,
         subject: String(req.body.subject ?? "").trim() || vishistUser.subject || null,
-        topicTaught: diary.topicTaught,
-        chapter: diary.chapter,
-        homework: diary.homework,
+        ...diary,
         date,
         came,
         file: req.file,
@@ -131,6 +132,7 @@ exports.markClassTeacher = wrap(
     if (!teacher || !time || !date) return fail(res, 400, "teacher, time and date are required");
     const diary = diaryFields(req.body);
     if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
 
     const admin = isAdminRole(req.user?.role);
     const centre = admin ? String(req.body?.centre || "").trim() || null : req.user?.centre || null;
@@ -196,6 +198,7 @@ exports.updateVishistDiary = wrap(
     }
     const diary = diaryFields(req.body);
     if (diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
     try {
       return ok(res, { record: await VishistAttendance.updateDiary(record.id, diary) });
     } catch (err) {

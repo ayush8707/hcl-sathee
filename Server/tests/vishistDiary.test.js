@@ -9,6 +9,9 @@ assert.strictEqual(D.startMinutes("4:45-5:45 PM"), 16 * 60 + 45);
 assert.ok(D.sameSubject("Batch: Physics", "physics"));
 assert.ok(D.sameSubject("SSC/RRB-Maths", "Maths"));
 assert.ok(!D.sameSubject("Chemistry", "Physics"));
+assert.strictEqual(D.parseRating("5"), 5);
+assert.strictEqual(D.parseRating(0), null);
+assert.ok(D.badRating({ rating: "9" }) && !D.badRating({ rating: "" }) && !D.badRating({}));
 
 // Students present: same day + subject (+ same start time when known).
 const classes = [
@@ -55,7 +58,12 @@ const mitra = { id: 3, role: "SATHEE MITRA", centre: "SATHEE BARMER" };
 (async () => {
   let r = await call(C.updateVishistDiary, { user: mitra, params: { id: 1 }, body: { topicTaught: "Optics – reflection", homework: "Ex 9.1" } });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-  assert.deepStrictEqual(saved[0], [1, { topicTaught: "Optics – reflection", chapter: "", homework: "Ex 9.1" }]);
+  assert.deepStrictEqual(saved[0], [1, { topicTaught: "Optics – reflection", chapter: "", homework: "Ex 9.1", rating: null, feedback: "" }]);
+  // Feedback: 1-5 with a comment; anything else refused.
+  r = await call(C.updateVishistDiary, { user: mitra, params: { id: 1 }, body: { topicTaught: "Optics", rating: "4", feedback: "Most students followed" } });
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual([saved[1][1].rating, saved[1][1].feedback], [4, "Most students followed"]);
+  assert.strictEqual((await call(C.updateVishistDiary, { user: mitra, params: { id: 1 }, body: { topicTaught: "Optics", rating: 7 } })).status, 400);
   assert.strictEqual((await call(C.updateVishistDiary, { user: mitra, params: { id: 1 }, body: { topicTaught: "x" } })).status, 400);
   assert.strictEqual((await call(C.updateVishistDiary, { user: mitra, params: { id: 2 }, body: { topicTaught: "Optics" } })).status, 400); // too old
   assert.strictEqual((await call(C.updateVishistDiary, { user: { role: "ADMIN" }, params: { id: 2 }, body: { topicTaught: "Optics" } })).status, 200); // admin: any
