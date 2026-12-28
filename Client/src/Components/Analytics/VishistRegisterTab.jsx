@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Download, Pencil, Search } from "lucide-react";
-import { fetchVishistRegister, updateVishistDiary } from "../../services/vishistAttendance";
+import { BookOpen, Check, CheckCheck, Download, Lock, Pencil, Search, Undo2 } from "lucide-react";
+import { approveVishistAttendance, fetchVishistRegister, sendBackVishistSession, updateVishistDiary } from "../../services/vishistAttendance";
 import { getSession } from "../../utils/authSession";
 import { getCanonicalCentreKey, getCentreValueFromPortal, isAdminRole, isSatheeMitraRole } from "../../utils/portalMapping";
 import { buildVishistRegister, diaryEntries, isoOf } from "../../utils/vishistRegister";
@@ -16,7 +16,8 @@ const weekday = (iso) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new D
 const cap = (s) => String(s || "").replace(/^\w/, (c) => c.toUpperCase());
 
 function Cell({ value }) {
-  if (value === "came") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-emerald-100 text-xs font-bold text-emerald-700" title="Came">✓</span>;
+  if (value === "came") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-emerald-100 text-xs font-bold text-emerald-700" title="Came · approved by admin">✓</span>;
+  if (value === "pending") return <span className="inline-flex h-6 w-6 items-center justify-center rounded border-2 border-dashed border-emerald-400 bg-white text-xs font-bold text-emerald-700" title="Came · waiting for admin approval">✓</span>;
   if (value === "absent") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-red-100 text-xs font-bold text-red-700" title="Didn't come">✗</span>;
   if (value === "missing") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-amber-100 text-xs font-bold text-amber-800" title="Visit day, not recorded">!</span>;
   return <span className="inline-block h-6 w-6" title="Not a visit day" />;
@@ -52,8 +53,17 @@ function RatingPill({ rating }) {
 
 const ratingText = (avg) => (avg == null ? "—" : `${avg}/5`);
 
+/** Where a session that took place stands: "approved" | "sentBack" | "waiting". */
+const reviewState = (e) => (e.status === "approved" ? "approved" : e.reviewNote ? "sentBack" : "waiting");
+const REVIEW_FILTERS = [
+  { key: "", label: "All" },
+  { key: "waiting", label: "Waiting for approval" },
+  { key: "sentBack", label: "Sent back" },
+  { key: "approved", label: "Approved" },
+];
+
 /** One diary row: what was taught, editable by the admin / SATHEE MITRA. */
-function DiaryEntry({ entry, canEdit, onSaved }) {
+function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState({ topicTaught: "", chapter: "", homework: "", rating: null, feedback: "" });
   const [saving, setSaving] = useState(false);
@@ -82,8 +92,37 @@ function DiaryEntry({ entry, canEdit, onSaved }) {
     }
   };
   const noTopic = !String(entry.topicTaught || "").trim();
+  const state = reviewState(entry);
+  // Approved sessions are locked for the SATHEE MITRA; the admin can still correct them.
+  const mayEdit = canEdit && (isAdmin || state !== "approved");
+  const [sendingBack, setSendingBack] = useState(false);
+  const [note, setNote] = useState("");
+  const approve = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      onSaved(await approveVishistAttendance(entry.id));
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not approve."));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const sendBack = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      onSaved(await sendBackVishistSession(entry.id, note));
+      setSendingBack(false);
+      setNote("");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Could not send it back."));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <li className={`rounded-xl border bg-white p-4 shadow-sm ${noTopic ? "border-amber-300" : "border-slate-200"}`}>
+    <li className={`rounded-xl border bg-white p-4 shadow-sm ${state === "sentBack" ? "border-red-300" : noTopic ? "border-amber-300" : "border-slate-200"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
@@ -98,12 +137,22 @@ function DiaryEntry({ entry, canEdit, onSaved }) {
           ) : (
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600" title="No class attendance found for this subject that day">Class attendance not taken</span>
           )}
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${entry.status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
-            {entry.status === "approved" ? "Approved" : "Waiting for admin"}
+          <span
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+              state === "approved" ? "bg-emerald-50 text-emerald-700" : state === "sentBack" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            {state === "approved" ? "Approved" : state === "sentBack" ? "Sent back" : "Waiting for admin"}
           </span>
         </div>
       </div>
 
+      {state === "sentBack" ? (
+        <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          <b>Admin asked to correct:</b> {entry.reviewNote}
+          {!isAdmin ? <span className="block text-xs">Edit the session below; it then goes back to the admin.</span> : null}
+        </p>
+      ) : null}
       {editing ? (
         <div className="mt-3 space-y-2">
           <DiaryFields value={value} onChange={setValue} autoFocus />
@@ -149,12 +198,53 @@ function DiaryEntry({ entry, canEdit, onSaved }) {
               </a>
             ) : null}
             {entry.markedByName ? <span className="text-slate-500">Recorded by {entry.markedByName}</span> : null}
-            {canEdit ? (
-              <button type="button" onClick={startEdit} className={`inline-flex items-center gap-1 font-semibold ${noTopic ? "rounded-lg bg-amber-500 px-2.5 py-1 text-white" : "text-blue-700 hover:underline"}`}>
-                <Pencil size={12} /> {noTopic ? "Add what was taught" : "Edit"}
+            {mayEdit ? (
+              <button
+                type="button"
+                onClick={startEdit}
+                className={`inline-flex items-center gap-1 font-semibold ${noTopic || (state === "sentBack" && !isAdmin) ? "rounded-lg bg-amber-500 px-2.5 py-1 text-white" : "text-blue-700 hover:underline"}`}
+              >
+                <Pencil size={12} /> {noTopic ? "Add what was taught" : state === "sentBack" && !isAdmin ? "Correct it" : "Edit"}
               </button>
+            ) : canEdit && state === "approved" ? (
+              <span className="inline-flex items-center gap-1 text-slate-500"><Lock size={12} /> Approved, locked</span>
             ) : null}
           </div>
+          {isAdmin && state !== "approved" ? (
+            sendingBack ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value.slice(0, 300))}
+                  autoFocus
+                  placeholder="What should be corrected? e.g. write the chapter"
+                  className="min-w-[14rem] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400"
+                />
+                <button type="button" onClick={sendBack} disabled={saving || note.trim().length < 3} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+                  Send back
+                </button>
+                <button type="button" onClick={() => setSendingBack(false)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700">
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={approve}
+                  disabled={saving || noTopic}
+                  title={noTopic ? "Add what was taught first" : undefined}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  <Check size={14} /> Approve
+                </button>
+                <button type="button" onClick={() => setSendingBack(true)} className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50">
+                  <Undo2 size={14} /> Send back
+                </button>
+              </div>
+            )
+          ) : null}
+          {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
         </div>
       )}
     </li>
@@ -172,6 +262,8 @@ export default function VishistRegisterTab({ portalName }) {
   const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState("");
+  const [bulk, setBulk] = useState({ busy: false, message: "" });
 
   const range = useMemo(() => monthRange(month), [month]);
   const showAll = isAdmin && scope === "all";
@@ -220,9 +312,33 @@ export default function VishistRegisterTab({ portalName }) {
         (!teacher || (e.teacherName || e.vishistName) === teacher) &&
         (!subject || e.subject === subject) &&
         (!lowOnly || (Number(e.rating) >= 1 && Number(e.rating) <= 2)) &&
+        (!reviewFilter || reviewState(e) === reviewFilter) &&
         (!q || `${e.topicTaught || ""} ${e.chapter || ""} ${e.homework || ""}`.toLowerCase().includes(q))
     );
-  }, [entries, teacher, subject, search, lowOnly]);
+  }, [entries, teacher, subject, search, lowOnly, reviewFilter]);
+  const reviewCounts = useMemo(() => {
+    const counts = { waiting: 0, sentBack: 0, approved: 0 };
+    entries.forEach((e) => (counts[reviewState(e)] += 1));
+    return counts;
+  }, [entries]);
+  // Ready to approve in one go: waiting, with what was taught written.
+  const readyToApprove = useMemo(
+    () => visibleEntries.filter((e) => reviewState(e) === "waiting" && String(e.topicTaught || "").trim()),
+    [visibleEntries]
+  );
+  const approveAll = async () => {
+    setBulk({ busy: true, message: "" });
+    let done = 0;
+    for (const e of readyToApprove) {
+      try {
+        replaceSession(await approveVishistAttendance(e.id));
+        done += 1;
+      } catch {
+        // left as waiting; shown with its own Approve button
+      }
+    }
+    setBulk({ busy: false, message: `Approved ${done} of ${readyToApprove.length} sessions.` });
+  };
 
   const replaceSession = (updated) =>
     setResult((prev) => ({ ...prev, sessions: prev.sessions.map((s) => (s.id === updated.id ? { ...s, ...updated, studentsPresent: s.studentsPresent } : s)) }));
@@ -245,7 +361,7 @@ export default function VishistRegisterTab({ portalName }) {
         r.topicsMissing,
         r.avgRating ?? "",
         r.lowRatings,
-        ...register.dates.map((d) => ({ came: "Came", absent: "Didn't come", missing: "Not recorded" })[r.cells[d]] || ""),
+        ...register.dates.map((d) => ({ came: "Came (approved)", pending: "Came (waiting)", absent: "Didn't come", missing: "Not recorded" })[r.cells[d]] || ""),
       ]),
     });
   const downloadDiary = () =>
@@ -265,7 +381,7 @@ export default function VishistRegisterTab({ portalName }) {
         e.rating ? `${e.rating} – ${RATING_LABELS[e.rating]}` : "",
         e.feedback || "",
         e.repeatOf || "",
-        e.status === "approved" ? "Approved" : "Waiting for admin",
+        { approved: "Approved", sentBack: `Sent back: ${e.reviewNote}`, waiting: "Waiting for admin" }[reviewState(e)],
         e.markedByName || "",
       ]),
     });
@@ -302,6 +418,30 @@ export default function VishistRegisterTab({ portalName }) {
 
       {loading ? <p className="text-sm text-slate-500">Loading…</p> : null}
       {!loading && result.error ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{result.error}</p> : null}
+
+      {!loading && !result.error && !showAll && (isAdmin ? reviewCounts.waiting : reviewCounts.sentBack) ? (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm ${
+            isAdmin ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <span>
+            {isAdmin
+              ? `${reviewCounts.waiting} session${reviewCounts.waiting === 1 ? "" : "s"} waiting for your approval this month.`
+              : `${reviewCounts.sentBack} session${reviewCounts.sentBack === 1 ? " was" : "s were"} sent back by the admin to correct.`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setView("diary");
+              setReviewFilter(isAdmin ? "waiting" : "sentBack");
+            }}
+            className="rounded-lg bg-white px-3 py-1 text-sm font-semibold ring-1 ring-current"
+          >
+            {isAdmin ? "Review now" : "Correct now"}
+          </button>
+        </div>
+      ) : null}
 
       {!loading && !result.error && showAll ? (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -415,7 +555,8 @@ export default function VishistRegisterTab({ portalName }) {
             </div>
           )}
           <p className="flex flex-wrap gap-4 text-xs text-slate-500">
-            <span className="flex items-center gap-1"><Cell value="came" /> Came</span>
+            <span className="flex items-center gap-1"><Cell value="came" /> Came, approved</span>
+            <span className="flex items-center gap-1"><Cell value="pending" /> Came, waiting for approval</span>
             <span className="flex items-center gap-1"><Cell value="absent" /> Didn&apos;t come</span>
             <span className="flex items-center gap-1"><Cell value="missing" /> Visit day, not recorded</span>
             <span>Blank: not a visit day</span>
@@ -425,6 +566,32 @@ export default function VishistRegisterTab({ portalName }) {
 
       {!loading && !result.error && register && view === "diary" ? (
         <>
+          <div className="flex flex-wrap items-center gap-2">
+            {REVIEW_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setReviewFilter(f.key)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 ${
+                  reviewFilter === f.key ? "bg-blue-600 text-white ring-blue-600" : "bg-white text-slate-700 ring-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                {f.label}
+                {f.key ? ` (${reviewCounts[f.key]})` : ""}
+              </button>
+            ))}
+            {isAdmin && readyToApprove.length ? (
+              <button
+                type="button"
+                onClick={approveAll}
+                disabled={bulk.busy}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                <CheckCheck size={15} /> {bulk.busy ? "Approving…" : `Approve all waiting (${readyToApprove.length})`}
+              </button>
+            ) : null}
+          </div>
+          {bulk.message ? <p className="text-sm text-emerald-700">{bulk.message}</p> : null}
           <div className="flex flex-wrap items-center gap-2">
             <select value={teacher} onChange={(e) => setTeacher(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900">
               <option value="">All teachers</option>
@@ -450,7 +617,7 @@ export default function VishistRegisterTab({ portalName }) {
           {visibleEntries.length ? (
             <ul className="grid gap-3 lg:grid-cols-2">
               {visibleEntries.map((e) => (
-                <DiaryEntry key={e.id} entry={e} canEdit={canEdit} onSaved={replaceSession} />
+                <DiaryEntry key={e.id} entry={e} canEdit={canEdit} isAdmin={isAdmin} onSaved={replaceSession} />
               ))}
             </ul>
           ) : (

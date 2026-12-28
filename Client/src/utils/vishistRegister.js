@@ -57,23 +57,24 @@ export const buildVishistRegister = ({ vishists, sessions, from, to, today }) =>
     const cells = Object.fromEntries(
       dates.map((d) => {
         const day = row.byDate.get(d) || [];
-        if (day.some(came)) return [d, "came"];
+        // Came: approved by the admin, or still waiting for approval.
+        if (day.some(came)) return [d, day.filter(came).every((s) => s.status === "approved") ? "came" : "pending"];
         if (day.length) return [d, "absent"];
         return [d, isDue(d) ? "missing" : ""];
       })
     );
     const dueDays = dates.filter(isDue);
-    const cameDays = dates.filter((d) => cells[d] === "came").length;
+    const cameDays = dates.filter((d) => cells[d] === "came" || cells[d] === "pending").length;
     const absentDays = dates.filter((d) => cells[d] === "absent").length;
     const missingDays = dates.filter((d) => cells[d] === "missing").length;
     const all = [...row.byDate.values()].flat();
     const held = all.filter(came);
-    const cameOnDue = dueDays.filter((d) => cells[d] === "came").length;
+    const cameOnDue = dueDays.filter((d) => cells[d] === "came" || cells[d] === "pending").length;
     const rated = held.filter((s) => Number(s.rating) >= 1);
     const ratingSum = rated.reduce((n, s) => n + Number(s.rating), 0);
     const avgRating = rated.length ? Math.round((ratingSum / rated.length) * 10) / 10 : null;
     let missedInARow = 0;
-    for (let i = dueDays.length - 1; i >= 0 && cells[dueDays[i]] !== "came"; i -= 1) missedInARow += 1;
+    for (let i = dueDays.length - 1; i >= 0 && cells[dueDays[i]] !== "came" && cells[dueDays[i]] !== "pending"; i -= 1) missedInARow += 1;
     return {
       ...row,
       cells,

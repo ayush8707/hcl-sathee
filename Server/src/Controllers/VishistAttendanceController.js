@@ -192,6 +192,7 @@ exports.updateVishistDiary = wrap(
     const admin = isAdminRole(req.user?.role);
     if (!admin) {
       if (!matchesCentre(record.centre, req.user?.centre)) return fail(res, 403, "You can only change sessions at your own Kendra");
+      if (record.status === "approved") return fail(res, 400, "This session is approved by the admin; ask the admin to change it");
       if (record.date < indiaDate(new Date(), MARK_WINDOW_DAYS - 1)) {
         return fail(res, 400, `Sessions can only be changed for ${MARK_WINDOW_DAYS} days; ask the admin to change older ones`);
       }
@@ -247,4 +248,27 @@ exports.getVishistRegister = wrap(
     return ok(res, { from, to, vishists, sessions: attachStudentsPresent(records, classRecords) });
   },
   { label: "Vishist Register Error", message: "Failed to load the SATHEE VISHIST register" }
+);
+
+/**
+ * PATCH /api/vishist-attendance/:id/send-back { note } (admin): a waiting
+ * session goes back to the SATHEE MITRA to correct, with what to fix.
+ */
+exports.sendBackVishistSession = wrap(
+  async (req, res) => {
+    const note = String(req.body?.note || "").trim().slice(0, 300);
+    if (note.length < 3) return fail(res, 400, "Write what the SATHEE MITRA should correct");
+    const record = await VishistAttendance.findById(req.params.id);
+    if (!record) return fail(res, 404, "Session not found");
+    if (record.status !== "pending") {
+      return fail(res, 400, record.status === "approved" ? "This session is already approved" : "The teacher didn't come that day");
+    }
+    try {
+      return ok(res, { record: await VishistAttendance.sendBack(record.id, note) });
+    } catch (err) {
+      if (err.status === 400) return fail(res, 400, err.message);
+      throw err;
+    }
+  },
+  { label: "Send Back Session Error", message: "Failed to send the session back" }
 );
