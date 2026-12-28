@@ -6,6 +6,11 @@ const { MARK_WINDOW_DAYS, dueVisits, indiaDate, visitDateProblem } = require("..
 const { classDateProblem } = require("../Utils/attendanceDates");
 const { matchVishist } = require("../Utils/teacherNames");
 const { formatVisitTime } = require("../Utils/visitTime");
+const DailySubjectAttendance = require("../Models/DailySubjectAttendance");
+const { MIN_TOPIC, attachStudentsPresent, diaryFields } = require("../Utils/vishistDiary");
+const { toDateOnly } = require("../Utils/firestoreHelpers");
+
+const TOPIC_NEEDED = "Write the topic taught in this session (e.g. Laws of Motion – Newton's 2nd law)";
 
 // Admins pick a Kendra; a SATHEE MITRA only ever works with their own.
 const scopeCentre = (req, requested) =>
@@ -74,6 +79,9 @@ exports.markVishistAttendance = wrap(
     if (!isAdminRole(req.user?.role) && !matchesCentre(vishistUser.centre, req.user?.centre)) {
       return fail(res, 403, "You can only record Vishists who visit your own Kendra");
     }
+    // Teaching diary: a session that happened needs what was taught.
+    const diary = diaryFields(req.body);
+    if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
 
     // The login token has no name, so look up who is recording this.
     const marker = req.user?.id ? await User.findById(req.user.id) : null;
@@ -85,7 +93,9 @@ exports.markVishistAttendance = wrap(
         vishistEmail: vishistUser.email,
         centre: vishistUser.centre,
         subject: String(req.body.subject ?? "").trim() || vishistUser.subject || null,
-        topicTaught: String(req.body.topicTaught ?? "").trim(),
+        topicTaught: diary.topicTaught,
+        chapter: diary.chapter,
+        homework: diary.homework,
         date,
         came,
         file: req.file,
@@ -119,6 +129,8 @@ exports.markClassTeacher = wrap(
     const subject = String(req.body?.subject ?? "").trim() || null;
     const came = !["false", "0", "no"].includes(String(req.body?.came ?? "true").toLowerCase());
     if (!teacher || !time || !date) return fail(res, 400, "teacher, time and date are required");
+    const diary = diaryFields(req.body);
+    if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
 
     const admin = isAdminRole(req.user?.role);
     const centre = admin ? String(req.body?.centre || "").trim() || null : req.user?.centre || null;
@@ -141,6 +153,7 @@ exports.markClassTeacher = wrap(
         came,
         markedByUserId: req.user?.id,
         markedByName: marker?.name || null,
+        ...diary,
       });
       return ok(res, { message: came ? `${teacher} marked as came` : `${teacher} marked as didn't come`, record });
     } catch (err) {
@@ -162,4 +175,73 @@ exports.approveVishistAttendance = wrap(
     }
   },
   { label: "Approve Vishist Attendance Error", message: "Failed to approve Vishist attendance" }
+);
+
+/**
+ * PATCH /api/vishist-attendance/:id/diary { topicTaught, chapter, homework }
+ * Fill in or correct what was taught. A SATHEE MITRA: own Kendra, sessions
+ * from the last MARK_WINDOW_DAYS days. The admin: any session.
+ */
+exports.updateVishistDiary = wrap(
+  async (req, res) => {
+    const record = await VishistAttendance.findById(req.params.id);
+    if (!record) return fail(res, 404, "Session not found");
+    if (record.status === "absent") return fail(res, 400, "The teacher didn't come that day, so there is nothing taught to record");
+    const admin = isAdminRole(req.user?.role);
+    if (!admin) {
+      if (!matchesCentre(record.centre, req.user?.centre)) return fail(res, 403, "You can only change sessions at your own Kendra");
+      if (record.date < indiaDate(new Date(), MARK_WINDOW_DAYS - 1)) {
+        return fail(res, 400, `Sessions can only be changed for ${MARK_WINDOW_DAYS} days; ask the admin to change older ones`);
+      }
+    }
+    const diary = diaryFields(req.body);
+    if (diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    try {
+      return ok(res, { record: await VishistAttendance.updateDiary(record.id, diary) });
+    } catch (err) {
+      if (err.status === 400) return fail(res, 400, err.message);
+      throw err;
+    }
+  },
+  { label: "Vishist Diary Error", message: "Failed to save the session details" }
+);
+
+const MAX_REGISTER_DAYS = 62;
+
+/**
+ * GET /api/vishist-attendance/register?from&to[&centre]
+ * Everything the SATHEE VISHIST register and teaching diary need: the
+ * Vishists (with their visit days) and their sessions, each with how many
+ * students attended that subject's class. Admins may pass centre=all.
+ */
+exports.getVishistRegister = wrap(
+  async (req, res) => {
+    const from = toDateOnly(req.query.from);
+    const to = toDateOnly(req.query.to) || from;
+    if (!from || !to || from > to) return fail(res, 400, "from and to dates are required");
+    if ((Date.parse(to) - Date.parse(from)) / 86400000 > MAX_REGISTER_DAYS) return fail(res, 400, "Choose at most two months");
+    const admin = isAdminRole(req.user?.role);
+    const asked = String(req.query.centre || "").trim();
+    const centre = admin ? (asked && asked.toLowerCase() !== "all" ? asked : null) : req.user?.centre || null;
+    if (!centre && !admin) return ok(res, { from, to, vishists: [], sessions: [] });
+
+    const [users, records, classRecords] = await Promise.all([
+      User.findVishists(),
+      VishistAttendance.findByDateRange(from, to, centre),
+      DailySubjectAttendance.findByDateRange(from, to, centre),
+    ]);
+    const vishists = users
+      .filter((v) => !centre || matchesCentre(v.centre, centre))
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        centre: v.centre,
+        subject: v.subject || null,
+        availableDays: v.availableDays || [],
+        visitTime: formatVisitTime(v.visitTime) || null,
+        created_at: v.created_at,
+      }));
+    return ok(res, { from, to, vishists, sessions: attachStudentsPresent(records, classRecords) });
+  },
+  { label: "Vishist Register Error", message: "Failed to load the SATHEE VISHIST register" }
 );

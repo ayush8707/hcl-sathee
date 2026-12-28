@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Check, GraduationCap, Loader2, X } from "lucide-react";
 import { markClassTeacher } from "../../services/vishistAttendance";
+import DiaryFields from "./DiaryFields";
+import { EMPTY_DIARY, diaryReady } from "../../utils/vishistDiary";
 
 /**
  * Inside a class card: "Did Shyam Sir take this class?" for a visiting
@@ -10,12 +12,16 @@ import { markClassTeacher } from "../../services/vishistAttendance";
 export default function ClassTeacherCheck({ teacher, time, subject, date, centre, record, onSaved }) {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
+  // "Came" first asks what was taught.
+  const [asking, setAsking] = useState(false);
+  const [diary, setDiary] = useState(EMPTY_DIARY);
 
   const answer = async (came) => {
     setSaving(came ? "yes" : "no");
     setError("");
     try {
-      onSaved(await markClassTeacher({ date, time, subject, teacher, came, centre }));
+      onSaved(await markClassTeacher({ date, time, subject, teacher, came, centre, ...(came ? diary : {}) }));
+      setAsking(false);
     } catch (err) {
       if (err?.response?.status === 409 && err.response.data?.record) onSaved(err.response.data.record);
       else setError(err?.response?.data?.message || "That didn't save. Please try again.");
@@ -55,7 +61,7 @@ export default function ClassTeacherCheck({ teacher, time, subject, date, centre
             <button
               type="button"
               disabled={Boolean(saving)}
-              onClick={() => answer(true)}
+              onClick={() => setAsking(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
             >
               {saving === "yes" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Came
@@ -71,6 +77,29 @@ export default function ClassTeacherCheck({ teacher, time, subject, date, centre
           </div>
         )}
       </div>
+      {asking && !record ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-white p-3">
+          <p className="text-sm font-semibold text-slate-800">What did {teacher} teach?</p>
+          <DiaryFields value={diary} onChange={setDiary} autoFocus />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={Boolean(saving) || !diaryReady(diary)}
+              onClick={() => answer(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {saving === "yes" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Save: came
+            </button>
+            <button
+              type="button"
+              onClick={() => setAsking(false)}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      ) : null}
       {error ? <p className="mt-2 text-sm text-red-700">{error}</p> : null}
     </div>
   );

@@ -49,12 +49,18 @@ const call = (body, user = { id: 5, role: "SATHEE MITRA", centre: "HCL JHARKHAND
 
 (async () => {
   const today = indiaDate();
+  // "Came" needs the topic taught.
   let r = await call({ date: today, time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true });
+  assert.strictEqual(r.status, 400);
+  assert.match(r.body.message, /topic taught/);
+  assert.strictEqual(inserted.length, 0);
+  r = await call({ date: today, time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true, topicTaught: "Percentages", chapter: "Arithmetic" });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.deepStrictEqual(
     [inserted[0].vishist_user_id, inserted[0].vishist_name, inserted[0].teacher_name, inserted[0].time_slot, inserted[0].status, inserted[0].marked_by_name],
     [1, "Shyam Kumar", "Shyam Sir", "3:00 – 4:00 PM", "pending", "Chanderpal"]
   ); // linked to the Jharkhand Shyam, not Rajasthan's
+  assert.deepStrictEqual([inserted[0].topic_taught, inserted[0].chapter], ["Percentages", "Arithmetic"]);
   // Same teacher, same class again: refused. Next slot: fine.
   r = await call({ date: today, time: "3:00 – 4:00 PM", teacher: "SHYAM SIR", came: false });
   assert.strictEqual(r.status, 409);
@@ -62,11 +68,11 @@ const call = (body, user = { id: 5, role: "SATHEE MITRA", centre: "HCL JHARKHAND
   assert.strictEqual(r.status, 200);
   assert.strictEqual(inserted[1].status, "absent");
   // Not added as a Vishist yet: still recorded under the timetable name.
-  r = await call({ date: today, time: "3:00 – 5:00 PM", subject: "Biology", teacher: "Komal Maam", came: true });
+  r = await call({ date: today, time: "3:00 – 5:00 PM", subject: "Biology", teacher: "Komal Maam", came: true, topicTaught: "Cell division" });
   assert.strictEqual(inserted[2].vishist_user_id, null);
   assert.strictEqual(inserted[2].vishist_name, "Komal Maam");
   // Date rule: 3 days late refused for a SATHEE MITRA.
-  r = await call({ date: indiaDate(new Date(), 3), time: "3:00 – 4:00 PM", teacher: "Shyam Sir" });
+  r = await call({ date: indiaDate(new Date(), 3), time: "3:00 – 4:00 PM", teacher: "Shyam Sir", topicTaught: "Ratios" });
   assert.strictEqual(r.status, 400);
   console.log("class teacher tests passed");
 })().catch((e) => {

@@ -22,6 +22,9 @@ const toApiRecord = (row) => {
     centre: row.centre ?? null,
     subject: row.subject ?? null,
     topicTaught: row.topic_taught ?? null,
+    // Teaching diary (vishist_diary.sql).
+    chapter: row.chapter ?? null,
+    homework: row.homework ?? null,
     photoUrl: row.photo_url ?? null,
     photoPath: row.photo_path ?? null,
     markedByUserId: row.marked_by_user_id ?? null,
@@ -44,6 +47,8 @@ const create = async ({
   centre,
   subject,
   topicTaught,
+  chapter = "",
+  homework = "",
   date,
   file,
   markedByUserId,
@@ -93,9 +98,17 @@ const create = async ({
     status: came ? "pending" : "absent",
   };
   if (timeSlot) payload.time_slot = timeSlot;
+  if (came && chapter) payload.chapter = chapter;
+  if (came && homework) payload.homework = homework;
 
   const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
   let { data, error } = await insert(payload);
+  if (error && /chapter|homework/i.test(error.message || "")) {
+    // vishist_diary.sql not run yet: save the visit without chapter/homework.
+    delete payload.chapter;
+    delete payload.homework;
+    ({ data, error } = await insert(payload));
+  }
   if (error && payload.time_slot && /time_slot/i.test(error.message || "")) {
     // class_teachers.sql not run yet: save the visit without its time.
     delete payload.time_slot;
@@ -179,7 +192,20 @@ const { teacherKey } = require("../Utils/teacherNames");
  * card. One answer per teacher per class. `vishist` is the matched SATHEE
  * Vishist user, if any.
  */
-const createClassVisit = async ({ teacherName, vishist, centre, subject, date, timeSlot, came, markedByUserId, markedByName }) => {
+const createClassVisit = async ({
+  teacherName,
+  vishist,
+  centre,
+  subject,
+  date,
+  timeSlot,
+  came,
+  markedByUserId,
+  markedByName,
+  topicTaught = "",
+  chapter = "",
+  homework = "",
+}) => {
   const sameDay = (await findByDate(date, centre)).filter((r) => r.timeSlot);
   const duplicate = sameDay.find(
     (r) =>
@@ -202,13 +228,21 @@ const createClassVisit = async ({ teacherName, vishist, centre, subject, date, t
     time_slot: timeSlot,
     centre: centre || null,
     subject: subject || null,
-    topic_taught: null,
+    topic_taught: came ? topicTaught || null : null,
     marked_by_user_id: markedByUserId ?? null,
     marked_by_name: markedByName || null,
     date,
     status: came ? "pending" : "absent",
   };
-  const { data, error } = await getSupabase().from(TABLE).insert(payload).select("*").single();
+  if (came && chapter) payload.chapter = chapter;
+  if (came && homework) payload.homework = homework;
+  const insert = (body) => getSupabase().from(TABLE).insert(body).select("*").single();
+  let { data, error } = await insert(payload);
+  if (error && /chapter|homework/i.test(error.message || "")) {
+    delete payload.chapter;
+    delete payload.homework;
+    ({ data, error } = await insert(payload));
+  }
   if (error && /time_slot|teacher_name|vishist_user_id/i.test(error.message || "")) {
     const err = new Error(
       "Teacher attendance needs a one-time database update: run Server/supabase/class_teachers.sql in Supabase."
@@ -235,4 +269,23 @@ const findForVishists = async (vishistIds, fromDate) => {
   return rows.map(toApiRecord);
 };
 
-module.exports = { create, createClassVisit, findByDate, findByDateRange, findForVishists, approve };
+const findById = async (id) => {
+  const { data, error } = await getSupabase().from(TABLE).select("*").eq("id", id).maybeSingle();
+  assertNoError(error, "Failed to find vishist attendance record");
+  return toApiRecord(data);
+};
+
+/** Fill in or correct what was taught in a session. */
+const updateDiary = async (id, { topicTaught, chapter, homework }) => {
+  const patch = { topic_taught: topicTaught || null, chapter: chapter || null, homework: homework || null };
+  const { data, error } = await getSupabase().from(TABLE).update(patch).eq("id", id).select("*").single();
+  if (error && /chapter|homework/i.test(error.message || "")) {
+    const err = new Error("The teaching diary needs a one-time database update: run Server/supabase/vishist_diary.sql in Supabase.");
+    err.status = 400;
+    throw err;
+  }
+  assertNoError(error, "Failed to save the session details");
+  return toApiRecord(data);
+};
+
+module.exports = { create, createClassVisit, findByDate, findByDateRange, findForVishists, findById, updateDiary, approve };

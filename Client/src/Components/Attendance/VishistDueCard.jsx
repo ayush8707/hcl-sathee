@@ -4,6 +4,8 @@ import { fetchDueVisits, recordVishistVisit } from "../../services/vishistAttend
 import { getCentreValueFromPortal } from "../../utils/portalMapping";
 import { compressImageForUpload } from "../../utils/compressImage";
 import SelfieCamera from "./SelfieCamera";
+import DiaryFields from "./DiaryFields";
+import { EMPTY_DIARY, diaryReady } from "../../utils/vishistDiary";
 
 const niceDate = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
@@ -11,15 +13,15 @@ const niceDate = (iso) =>
 /**
  * "Did the SATHEE Vishist come?" On a Vishist's visit day (and for up to a
  * week after, until answered) the Kendra's SATHEE MITRA sees one card per
- * visit: one tap for "Didn't come"; "Yes, came" asks for an optional topic
- * and photo. With `showEmpty` it also says when nothing is waiting.
+ * visit: one tap for "Didn't come"; "Yes, came" asks what was taught (topic
+ * required, chapter and homework optional) and an optional photo. With `showEmpty` it also says when nothing is waiting.
  */
 export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
   const centre = getCentreValueFromPortal(portalName) || "";
   const [visits, setVisits] = useState(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(null); // key of the visit being answered "Yes"
-  const [topic, setTopic] = useState("");
+  const [diary, setDiary] = useState(EMPTY_DIARY); // what was taught
   const [photo, setPhoto] = useState(null);
   const [saving, setSaving] = useState(null);
   const [saved, setSaved] = useState("");
@@ -47,11 +49,11 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
     setSaving(key);
     setError("");
     try {
-      await recordVishistVisit({ vishistUserId: visit.vishistUserId, date: visit.date, came, topicTaught: topic, photoFile: photo });
+      await recordVishistVisit({ vishistUserId: visit.vishistUserId, date: visit.date, came, ...diary, photoFile: photo });
       setVisits((prev) => prev.filter((v) => keyOf(v) !== key));
       setSaved(came ? `${visit.name}'s visit is saved. The admin will approve it.` : `Saved: ${visit.name} didn't come.`);
       setOpen(null);
-      setTopic("");
+      setDiary(EMPTY_DIARY);
       setPhoto(null);
       onRecorded?.();
     } catch (err) {
@@ -115,13 +117,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
 
             {open === key ? (
               <div className="mt-4 space-y-3">
-                <input
-                  type="text"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="Topic taught (optional), e.g. Laws of Motion"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm focus:border-violet-500 focus:outline-none focus:ring-4 focus:ring-violet-100"
-                />
+                <DiaryFields value={diary} onChange={setDiary} autoFocus />
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -145,7 +141,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !diaryReady(diary)}
                     onClick={() => answer(visit, true)}
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:flex-none"
                   >
@@ -156,7 +152,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                     disabled={busy}
                     onClick={() => {
                       setOpen(null);
-                      setTopic("");
+                      setDiary(EMPTY_DIARY);
                       setPhoto(null);
                     }}
                     className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
@@ -172,7 +168,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                   disabled={busy || saving !== null}
                   onClick={() => {
                     setOpen(key);
-                    setTopic("");
+                    setDiary(EMPTY_DIARY);
                     setPhoto(null);
                   }}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
