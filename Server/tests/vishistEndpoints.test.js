@@ -102,6 +102,9 @@ const today = require("../src/Utils/vishistVisits").indiaDate();
   assert.strictEqual(r.status, 400); // a SATHEE MITRA isn't a Vishist
   r = await call(Vishist.markVishistAttendance, { user: mitra, body: { vishistUserId: "2", date: "2020-01-01" } });
   assert.strictEqual(r.status, 400);
+  r = await call(Vishist.markVishistAttendance, { user: mitra, body: { vishistUserId: "2", date: today } });
+  assert.strictEqual(r.status, 400); // came, but no topic taught
+  assert.match(r.body.message, /topic taught/);
   r = await call(Vishist.markVishistAttendance, { user: mitra, body: { vishistUserId: "2", date: today, topicTaught: "Optics" } });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(records[0].subject, "Physics"); // filled from the Vishist

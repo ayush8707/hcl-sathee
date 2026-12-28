@@ -3,6 +3,7 @@ import StudentsTab from "../../Components/Analytics/StudentsTab";
 import TeachersTab from "../../Components/Analytics/TeachersTab";
 import DailyAttendanceTab from "../../Components/Analytics/DailyAttendanceTab";
 import StudentRegisterTab from "../../Components/Analytics/StudentRegisterTab";
+import VishistRegisterTab from "../../Components/Analytics/VishistRegisterTab";
 import MentorDetailsModal from "../../Components/Analytics/MentorDetailsModal";
 import UtilitiesSection from "../../Components/Analytics/UtilitiesSection";
 import { MainLayout } from "../../Components/MainLayout";
@@ -70,6 +71,7 @@ const ANALYTICS_TABS = [
   { key: "students", label: "Students" },
   { key: "daily", label: "Daily Attendance" },
   { key: "register", label: "Student Register" },
+  { key: "vishist", label: "SATHEE VISHIST" },
   { key: "teachers", label: "Mentors" },
 ];
 
@@ -231,6 +233,8 @@ export default function AdminAnalytics({
           <DailyAttendanceTab portalName={portalName} />
         ) : activeTab === "register" ? (
           <StudentRegisterTab portalName={portalName} />
+        ) : activeTab === "vishist" ? (
+          <VishistRegisterTab portalName={portalName} />
         ) : (
           <TeachersTab
             mentors={regularMentors}
