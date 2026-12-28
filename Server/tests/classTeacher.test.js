@@ -54,13 +54,13 @@ const call = (body, user = { id: 5, role: "SATHEE MITRA", centre: "HCL JHARKHAND
   assert.strictEqual(r.status, 400);
   assert.match(r.body.message, /topic taught/);
   assert.strictEqual(inserted.length, 0);
-  r = await call({ date: today, time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true, topicTaught: "Percentages", chapter: "Arithmetic" });
+  r = await call({ date: today, time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true, topicTaught: "Percentages", chapter: "Arithmetic", rating: 3, feedback: "Half the class struggled" });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   assert.deepStrictEqual(
     [inserted[0].vishist_user_id, inserted[0].vishist_name, inserted[0].teacher_name, inserted[0].time_slot, inserted[0].status, inserted[0].marked_by_name],
     [1, "Shyam Kumar", "Shyam Sir", "3:00 – 4:00 PM", "pending", "Chanderpal"]
   ); // linked to the Jharkhand Shyam, not Rajasthan's
-  assert.deepStrictEqual([inserted[0].topic_taught, inserted[0].chapter], ["Percentages", "Arithmetic"]);
+  assert.deepStrictEqual([inserted[0].topic_taught, inserted[0].chapter, inserted[0].rating, inserted[0].feedback], ["Percentages", "Arithmetic", 3, "Half the class struggled"]);
   // Same teacher, same class again: refused. Next slot: fine.
   r = await call({ date: today, time: "3:00 – 4:00 PM", teacher: "SHYAM SIR", came: false });
   assert.strictEqual(r.status, 409);

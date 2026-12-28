@@ -38,7 +38,7 @@ export const fetchDueVisits = async (centre) => {
 };
 
 /** Answers "Did they come?" for one visit day. */
-export const recordVishistVisit = async ({ vishistUserId, date, came, topicTaught = "", chapter = "", homework = "", photoFile = null }) => {
+export const recordVishistVisit = async ({ vishistUserId, date, came, topicTaught = "", chapter = "", homework = "", rating = null, feedback = "", photoFile = null }) => {
   const formData = new FormData();
   formData.append("vishistUserId", vishistUserId);
   formData.append("date", date);
@@ -46,14 +46,16 @@ export const recordVishistVisit = async ({ vishistUserId, date, came, topicTaugh
   if (came && topicTaught.trim()) formData.append("topicTaught", topicTaught.trim());
   if (came && chapter.trim()) formData.append("chapter", chapter.trim());
   if (came && homework.trim()) formData.append("homework", homework.trim());
+  if (came && rating) formData.append("rating", String(rating));
+  if (came && feedback.trim()) formData.append("feedback", feedback.trim());
   if (came && photoFile) formData.append("photo", photoFile);
   const response = await api.post("/api/vishist-attendance", formData);
   return response.data.record;
 };
 
 /** A visiting teacher named in the timetable, marked for one class. */
-export const markClassTeacher = async ({ date, time, subject, teacher, came, centre, topicTaught = "", chapter = "", homework = "" }) => {
-  const response = await api.post("/api/vishist-attendance/class", { date, time, subject, teacher, came, centre, topicTaught, chapter, homework });
+export const markClassTeacher = async ({ date, time, subject, teacher, came, centre, topicTaught = "", chapter = "", homework = "", rating = null, feedback = "" }) => {
+  const response = await api.post("/api/vishist-attendance/class", { date, time, subject, teacher, came, centre, topicTaught, chapter, homework, rating, feedback });
   return response.data.record;
 };
 
@@ -64,7 +66,7 @@ export const fetchVishistRegister = async ({ from, to, centre }) => {
 };
 
 /** Fill in or correct what was taught in a session. */
-export const updateVishistDiary = async (id, { topicTaught, chapter = "", homework = "" }) => {
-  const response = await api.patch(`/api/vishist-attendance/${id}/diary`, { topicTaught, chapter, homework });
+export const updateVishistDiary = async (id, { topicTaught, chapter = "", homework = "", rating = null, feedback = "" }) => {
+  const response = await api.patch(`/api/vishist-attendance/${id}/diary`, { topicTaught, chapter, homework, rating, feedback });
   return response.data.record;
 };

@@ -58,13 +58,25 @@ const attachStudentsPresent = (sessions, classRecords) => {
   });
 };
 
-/** Trimmed text fields for a session's diary entry. */
+/** 1-5 ("Did the students understand?"), or null when not given / not valid. */
+const parseRating = (value) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+};
+
+/** Trimmed fields for a session's diary entry, with the optional feedback. */
 const diaryFields = (body = {}) => ({
   topicTaught: String(body.topicTaught ?? "").trim().slice(0, MAX_TEXT),
   chapter: String(body.chapter ?? "").trim().slice(0, MAX_TEXT),
   homework: String(body.homework ?? "").trim().slice(0, MAX_TEXT),
+  rating: parseRating(body.rating),
+  feedback: String(body.feedback ?? "").trim().slice(0, MAX_TEXT),
 });
+
+/** A rating was sent but isn't 1-5. */
+const badRating = (body = {}) =>
+  body.rating != null && String(body.rating).trim() !== "" && parseRating(body.rating) === null;
 
 const MIN_TOPIC = 3;
 
-module.exports = { startMinutes, subjectKey, sameSubject, attachStudentsPresent, diaryFields, MIN_TOPIC };
+module.exports = { startMinutes, subjectKey, sameSubject, attachStudentsPresent, diaryFields, badRating, parseRating, MIN_TOPIC };
