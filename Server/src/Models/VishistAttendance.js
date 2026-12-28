@@ -28,6 +28,9 @@ const toApiRecord = (row) => {
     // "Did the students understand?" 1-5 + comment (vishist_feedback.sql).
     rating: row.rating ?? null,
     feedback: row.feedback ?? null,
+    // Sent back by the admin to correct (vishist_review.sql); cleared on edit or approval.
+    reviewNote: row.review_note ?? null,
+    reviewedAt: toDate(row.reviewed_at),
     photoUrl: row.photo_url ?? null,
     photoPath: row.photo_path ?? null,
     markedByUserId: row.marked_by_user_id ?? null,
@@ -151,13 +154,18 @@ const approve = async (recordId, approvedByUserId) => {
     err.status = 400;
     throw err;
   }
+  // The teaching diary must be filled before a session is approved.
+  if (!String(existing.topic_taught || "").trim()) {
+    const err = new Error("Add what was taught in this session before approving it (Progress and Analytics -> SATHEE VISHIST -> Teaching diary)");
+    err.status = 400;
+    throw err;
+  }
 
-  const { data, error } = await supabase
-    .from(TABLE)
-    .update({ status: "approved", approved_by_user_id: approvedByUserId, approved_at: new Date().toISOString() })
-    .eq("id", recordId)
-    .select("*")
-    .single();
+  const approved = { status: "approved", approved_by_user_id: approvedByUserId, approved_at: new Date().toISOString() };
+  const save = (patch) => supabase.from(TABLE).update(patch).eq("id", recordId).select("*").single();
+  let { data, error } = await save({ ...approved, review_note: null, reviewed_at: new Date().toISOString() });
+  // vishist_review.sql not run yet: approve all the same.
+  if (error && /review_note|reviewed_at/i.test(error.message || "")) ({ data, error } = await save(approved));
   assertNoError(error, "Failed to approve vishist attendance");
   return toApiRecord(data);
 };
@@ -299,7 +307,10 @@ const updateDiary = async (id, { topicTaught, chapter, homework, rating = null, 
     rating: rating || null,
     feedback: feedback || null,
   };
-  const { data, error } = await getSupabase().from(TABLE).update(patch).eq("id", id).select("*").single();
+  const save = (body) => getSupabase().from(TABLE).update(body).eq("id", id).select("*").single();
+  // Corrected: the admin's "send back" note is done with.
+  let { data, error } = await save({ ...patch, review_note: null });
+  if (error && /review_note/i.test(error.message || "")) ({ data, error } = await save(patch));
   if (error && /rating|feedback/i.test(error.message || "")) {
     const err = new Error("Session feedback needs a one-time database update: run Server/supabase/vishist_feedback.sql in Supabase.");
     err.status = 400;
@@ -314,4 +325,21 @@ const updateDiary = async (id, { topicTaught, chapter, homework, rating = null, 
   return toApiRecord(data);
 };
 
-module.exports = { create, createClassVisit, findByDate, findByDateRange, findForVishists, findById, updateDiary, approve };
+/** The admin sends a waiting session back to the SATHEE MITRA with what to correct. */
+const sendBack = async (id, note) => {
+  const { data, error } = await getSupabase()
+    .from(TABLE)
+    .update({ review_note: note, reviewed_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error && /review_note|reviewed_at/i.test(error.message || "")) {
+    const err = new Error("Sending back needs a one-time database update: run Server/supabase/vishist_review.sql in Supabase.");
+    err.status = 400;
+    throw err;
+  }
+  assertNoError(error, "Failed to send the session back");
+  return toApiRecord(data);
+};
+
+module.exports = { create, createClassVisit, findByDate, findByDateRange, findForVishists, findById, updateDiary, approve, sendBack };

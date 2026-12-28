@@ -70,3 +70,9 @@ export const updateVishistDiary = async (id, { topicTaught, chapter = "", homewo
   const response = await api.patch(`/api/vishist-attendance/${id}/diary`, { topicTaught, chapter, homework, rating, feedback });
   return response.data.record;
 };
+
+/** Admin: send a waiting session back to the SATHEE MITRA with what to correct. */
+export const sendBackVishistSession = async (id, note) => {
+  const response = await api.patch(`/api/vishist-attendance/${id}/send-back`, { note });
+  return response.data.record;
+};

@@ -10,6 +10,7 @@ const {
   approveVishistAttendance,
   updateVishistDiary,
   getVishistRegister,
+  sendBackVishistSession,
 } = require("../Controllers/VishistAttendanceController");
 
 const router = express.Router();
@@ -30,6 +31,8 @@ router.get("/due", authenticate, requireAdminOrMitra, getDueVisits);
 router.get("/register", authenticate, requireAdminOrPartner, getVishistRegister);
 // Fill in / correct what was taught in a session.
 router.patch("/:id/diary", authenticate, requireAdminOrMitra, updateVishistDiary);
+// The admin sends a session back to the SATHEE MITRA to correct.
+router.patch("/:id/send-back", authenticate, requireAdmin, sendBackVishistSession);
 // A visiting teacher named in the timetable, marked per class.
 router.post("/class", authenticate, requireAdminOrMitra, markClassTeacher);
 router.post("/", authenticate, requireAdminOrMitra, uploadConcurrencyLimiter, upload.single("photo"), markVishistAttendance);
