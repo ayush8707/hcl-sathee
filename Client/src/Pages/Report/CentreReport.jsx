@@ -12,6 +12,8 @@ import {
 import { MainLayout } from "../../Components/MainLayout";
 import { fetchAllStudents } from "../../services/students";
 import { isActiveStudent } from "../../utils/studentStatus";
+import { fetchHolidays } from "../../services/holidays";
+import { classDays, daysSinceJoined, holidaySetFor } from "../../utils/workingDays";
 import { fetchMitraAttendanceRange } from "../../services/mitraAttendance";
 import { fetchVishistAttendanceRange } from "../../services/vishistAttendance";
 import { fetchLeaveRequests } from "../../services/leaveRequests";
@@ -64,17 +66,6 @@ const toDateOnly = (date) => {
 
 const isSatheeMitraRoleUser = (user) =>
   String(user?.role || "").trim().toUpperCase() === "SATHEE MITRA";
-
-const enumerateDates = (from, to) => {
-  const dates = [];
-  const cursor = new Date(`${from}T00:00:00`);
-  const end = new Date(`${to}T00:00:00`);
-  while (cursor <= end) {
-    dates.push(toDateOnly(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return dates;
-};
 
 /** Average % across every mark recorded for a test — null when nothing was entered. */
 const averageTestPercentage = (test) => {
@@ -204,7 +195,7 @@ const buildPerformanceForCourse = ({ course, students, tests, marks, studentsByI
  * present-count / course size) across every day in the report's range —
  * a day with zero records is 0%, never skipped, matching the rest of the app.
  */
-const buildAttendanceForCourse = (records, students, range) => {
+const buildAttendanceForCourse = (records, students, range, holidays = new Set()) => {
   const studentIds = new Set(students.map((s) => String(s.id)));
   const recordsByStudent = new Map();
   const presentIdsByDate = new Map();
@@ -220,18 +211,22 @@ const buildAttendanceForCourse = (records, students, range) => {
     }
   }
 
-  const courseDates = new Set();
+  // Class days: every working day (not Sunday / holiday) plus any day
+  // attendance was taken, so a working day with no attendance counts too.
+  const takenDates = new Set();
   for (const student of students) {
     for (const record of recordsByStudent.get(String(student.id)) || []) {
-      courseDates.add(record.date);
+      takenDates.add(record.date);
     }
   }
-  const totalDays = courseDates.size;
+  const courseDays = classDays({ ...range, holidays, takenDates });
 
   const rows = students.map((student) => {
     const studentRecords = recordsByStudent.get(String(student.id)) || [];
+    const totalDays = daysSinceJoined(courseDays, student).length;
+    const studentDays = new Set(daysSinceJoined(courseDays, student));
     const presentDays = new Set(
-      studentRecords.filter((r) => r.status === "present").map((r) => r.date)
+      studentRecords.filter((r) => r.status === "present" && studentDays.has(r.date)).map((r) => r.date)
     ).size;
     const percentage = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
     return { student, presentDays, totalDays, percentage };
@@ -240,7 +235,7 @@ const buildAttendanceForCourse = (records, students, range) => {
   const totalStudents = students.length;
   // Days after today have no attendance yet, so the trend stops at today.
   const today = toDateOnly(new Date());
-  const trend = enumerateDates(range.from, range.to < today ? range.to : today).map((date) => ({
+  const trend = courseDays.filter((date) => date <= today).map((date) => ({
     label: date,
     percentage:
       totalStudents > 0
@@ -628,10 +623,12 @@ export default function CentreReport({
 
       // Attendance for this period and the previous one (for comparison);
       // course marks come for all dates and are split by period below.
-      const [allStudents, attendanceRecords, prevAttendanceRecords, ...courseTestData] = await Promise.all([
+      const [allStudents, attendanceRecords, prevAttendanceRecords, holidayList, ...courseTestData] = await Promise.all([
         fetchAllStudents(),
         fetchAttendanceDetail({ from: range.from, to: range.to, centre: portalName }),
         fetchAttendanceDetail({ from: period.prev.from, to: period.prev.to, centre: portalName }),
+        // Holidays for both periods (attendance % counts every other working day).
+        fetchHolidays({ from: period.prev.from < range.from ? period.prev.from : range.from, to: range.to }).catch(() => []),
         ...selectedCourses.map((course) => fetchCourseTestMarks({ course, centre: portalName })),
       ]);
 
@@ -656,6 +653,7 @@ export default function CentreReport({
         .filter((s) => selectedCourses.includes(s.courseCode));
 
       const studentsById = new Map(allStudents.map((s) => [String(s.id), s]));
+      const holidays = holidaySetFor(portalName, holidayList);
       const inPeriod = (date) => Boolean(date) && date >= range.from && date <= range.to;
       const performanceByCourse = {};
       const attendanceByCourse = {};
@@ -681,13 +679,13 @@ export default function CentreReport({
         });
         attendanceByCourse[course] = isYear
           ? { rows: [], trend: [] }
-          : buildAttendanceForCourse(attendanceRecords, courseStudents, range);
+          : buildAttendanceForCourse(attendanceRecords, courseStudents, range, holidays);
       });
 
       const allRecords = [...attendanceRecords, ...prevAttendanceRecords];
-      const overview = buildOverview({ students: centreStudents, records: allRecords, courseTests: courseTestData, period });
+      const overview = buildOverview({ students: centreStudents, records: allRecords, courseTests: courseTestData, period, holidays });
       const monthlyTrend = isYear
-        ? buildMonthlyTrend({ students: centreStudents, records: attendanceRecords, courseTests: courseTestData, period })
+        ? buildMonthlyTrend({ students: centreStudents, records: attendanceRecords, courseTests: courseTestData, period, holidays })
         : [];
       const centreUsers = users.filter((u) => matchesPortalCentre(u.centre, portalName));
       const activity = buildActivity({

@@ -2,6 +2,8 @@
 // and mentor / centre activity. Pure functions so the page and the PDF share
 // the same numbers.
 
+import { classDays, daysSinceJoined } from "./workingDays";
+
 export const PERIOD_TYPES = [
   { value: "monthly", label: "Month" },
   { value: "lastweek", label: "Last week" },
@@ -156,29 +158,38 @@ export const testsInRange = (courseTests, range) =>
   });
 
 /**
- * Per-student attendance for a range. A student's % uses only the days their
- * course took attendance, matching the per-course tables.
+ * Per-student attendance for a range: days present ÷ class days since they
+ * joined. Class days are every working day (not Sunday, not a holiday) plus
+ * any day attendance was taken for their course (see utils/workingDays), so
+ * a working day with no attendance taken counts as not present.
  */
-export const studentAttendance = (students, records, range) => {
+export const studentAttendance = (students, records, range, { holidays = new Set(), today } = {}) => {
   const studentCourse = new Map(students.map((s) => [String(s.id), s.courseCode]));
-  const courseDays = new Map();
+  const courseTaken = new Map();
   const presentDays = new Map();
   for (const record of records) {
     if (!inRange(record.date, range)) continue;
     const id = String(record.studentId);
     const course = studentCourse.get(id);
     if (!course) continue;
-    if (!courseDays.has(course)) courseDays.set(course, new Set());
-    courseDays.get(course).add(record.date);
+    if (!courseTaken.has(course)) courseTaken.set(course, new Set());
+    courseTaken.get(course).add(record.date);
     if (record.status === "present") {
       if (!presentDays.has(id)) presentDays.set(id, new Set());
       presentDays.get(id).add(record.date);
     }
   }
+  const daysByCourse = new Map();
+  const courseDaysFor = (course) => {
+    if (!daysByCourse.has(course)) {
+      daysByCourse.set(course, classDays({ ...range, holidays, takenDates: courseTaken.get(course) || new Set(), ...(today ? { today } : {}) }));
+    }
+    return daysByCourse.get(course);
+  };
 
   return students.map((student) => {
     const id = String(student.id);
-    const days = [...(courseDays.get(student.courseCode) || [])].sort();
+    const days = daysSinceJoined(courseDaysFor(student.courseCode), student);
     const present = presentDays.get(id) || new Set();
     // Longest run of course days without a "present" mark.
     let streak = 0;
@@ -207,8 +218,8 @@ const studentScores = (marks) => {
   return byStudent;
 };
 
-const periodStats = (students, records, courseTests, range) => {
-  const attendance = studentAttendance(students, records, range);
+const periodStats = (students, records, courseTests, range, holidays) => {
+  const attendance = studentAttendance(students, records, range, { holidays });
   const withDays = attendance.filter((a) => a.percentage != null);
   const marks = marksInRange(courseTests, range);
   return {
@@ -224,9 +235,9 @@ const periodStats = (students, records, courseTests, range) => {
  * Everything for the Summary and Student engagement sections.
  * `students` must have `courseCode` set (normalised course).
  */
-export const buildOverview = ({ students, records, courseTests, period }) => {
-  const current = periodStats(students, records, courseTests, period);
-  const previous = periodStats(students, records, courseTests, period.prev);
+export const buildOverview = ({ students, records, courseTests, period, holidays = new Set() }) => {
+  const current = periodStats(students, records, courseTests, period, holidays);
+  const previous = periodStats(students, records, courseTests, period.prev, holidays);
   const scoreByStudent = studentScores(current.marks);
 
   const scored = students
@@ -303,11 +314,11 @@ export const buildOverview = ({ students, records, courseTests, period }) => {
 };
 
 /** Month-by-month attendance % and average score % for year reports. */
-export const buildMonthlyTrend = ({ students, records, courseTests, period }) =>
+export const buildMonthlyTrend = ({ students, records, courseTests, period, holidays = new Set() }) =>
   monthsInRange(period).map((ym) => {
     const [y, m] = ym.split("-").map(Number);
     const range = { from: `${ym}-01`, to: toDateOnly(new Date(y, m, 0)) };
-    const stats = periodStats(students, records, courseTests, range);
+    const stats = periodStats(students, records, courseTests, range, holidays);
     return {
       label: monthLabel(ym),
       attendance: stats.avgAttendance,
