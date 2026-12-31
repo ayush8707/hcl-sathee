@@ -7,7 +7,7 @@ const { classDateProblem } = require("../Utils/attendanceDates");
 const { matchVishist } = require("../Utils/teacherNames");
 const { formatVisitTime } = require("../Utils/visitTime");
 const DailySubjectAttendance = require("../Models/DailySubjectAttendance");
-const { MIN_TOPIC, attachStudentsPresent, badRating, diaryFields } = require("../Utils/vishistDiary");
+const { MIN_TOPIC, VAGUE_TOPIC, attachStudentsPresent, badRating, diaryFields, vagueTopic } = require("../Utils/vishistDiary");
 
 const RATING_RANGE = "Rate the session from 1 to 5";
 const { toDateOnly } = require("../Utils/firestoreHelpers");
@@ -84,6 +84,9 @@ exports.markVishistAttendance = wrap(
     // Teaching diary: a session that happened needs what was taught.
     const diary = diaryFields(req.body);
     if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (came && vagueTopic({ ...diary, subject: String(req.body.subject ?? "").trim() || vishistUser.subject })) {
+      return fail(res, 400, VAGUE_TOPIC);
+    }
     if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
 
     // The login token has no name, so look up who is recording this.
@@ -132,6 +135,7 @@ exports.markClassTeacher = wrap(
     if (!teacher || !time || !date) return fail(res, 400, "teacher, time and date are required");
     const diary = diaryFields(req.body);
     if (came && diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (came && vagueTopic({ ...diary, subject })) return fail(res, 400, VAGUE_TOPIC);
     if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
 
     const admin = isAdminRole(req.user?.role);
@@ -199,6 +203,7 @@ exports.updateVishistDiary = wrap(
     }
     const diary = diaryFields(req.body);
     if (diary.topicTaught.length < MIN_TOPIC) return fail(res, 400, TOPIC_NEEDED);
+    if (vagueTopic({ ...diary, subject: record.subject })) return fail(res, 400, VAGUE_TOPIC);
     if (badRating(req.body)) return fail(res, 400, RATING_RANGE);
     try {
       return ok(res, { record: await VishistAttendance.updateDiary(record.id, diary) });

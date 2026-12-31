@@ -79,4 +79,20 @@ const badRating = (body = {}) =>
 
 const MIN_TOPIC = 3;
 
-module.exports = { startMinutes, subjectKey, sameSubject, attachStudentsPresent, diaryFields, badRating, parseRating, MIN_TOPIC };
+// "Laws of Motion" / "laws-of-motion " -> "lawsofmotion"
+const plain = (text) => String(text || "").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+
+/**
+ * The topic says nothing beyond the chapter or subject name ("Sound" /
+ * "Sound", "Physics"): the diary should say what exactly was taught.
+ */
+const vagueTopic = ({ topicTaught, chapter, subject }) => {
+  const topic = plain(topicTaught);
+  if (!topic) return false;
+  return topic === plain(chapter) || topic === plain(subject) || topic === plain(String(subject || "").replace(/^batch:\s*/i, ""));
+};
+
+const VAGUE_TOPIC =
+  "Write what exactly was taught, not just the chapter or subject name (e.g. Sound – echo and speed of sound, numericals 1–10)";
+
+module.exports = { startMinutes, subjectKey, sameSubject, attachStudentsPresent, diaryFields, badRating, parseRating, vagueTopic, VAGUE_TOPIC, MIN_TOPIC };

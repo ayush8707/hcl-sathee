@@ -155,10 +155,10 @@ function DiaryEntry({ entry, canEdit, isAdmin, onSaved }) {
       ) : null}
       {editing ? (
         <div className="mt-3 space-y-2">
-          <DiaryFields value={value} onChange={setValue} autoFocus />
+          <DiaryFields value={value} onChange={setValue} autoFocus subject={entry.subject || ""} />
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <div className="flex gap-2">
-            <button type="button" onClick={save} disabled={saving || !diaryReady(value)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            <button type="button" onClick={save} disabled={saving || !diaryReady(value, entry.subject || "")} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {saving ? "Saving…" : "Save"}
             </button>
             <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">
