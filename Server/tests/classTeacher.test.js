@@ -49,6 +49,10 @@ const call = (body, user = { id: 5, role: "SATHEE MITRA", centre: "HCL JHARKHAND
 
 (async () => {
   const today = indiaDate();
+  // Just the chapter name again: too vague.
+  let v = await call({ date: indiaDate(), time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true, topicTaught: "Percentages", chapter: "percentages" });
+  assert.strictEqual(v.status, 400);
+  assert.match(v.body.message, /what exactly was taught/);
   // "Came" needs the topic taught.
   let r = await call({ date: today, time: "3:00 – 4:00 PM", subject: "Quantitative Aptitude", teacher: "Shyam Sir", came: true });
   assert.strictEqual(r.status, 400);

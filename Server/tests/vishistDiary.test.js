@@ -9,6 +9,13 @@ assert.strictEqual(D.startMinutes("4:45-5:45 PM"), 16 * 60 + 45);
 assert.ok(D.sameSubject("Batch: Physics", "physics"));
 assert.ok(D.sameSubject("SSC/RRB-Maths", "Maths"));
 assert.ok(!D.sameSubject("Chemistry", "Physics"));
+// A topic that only repeats the chapter or subject name is too vague.
+assert.ok(D.vagueTopic({ topicTaught: "Sound", chapter: "sound " }));
+assert.ok(D.vagueTopic({ topicTaught: "Monthly class test", chapter: "Monthly Class Test" }));
+assert.ok(D.vagueTopic({ topicTaught: "Physics", chapter: "", subject: "Physics" }));
+assert.ok(D.vagueTopic({ topicTaught: "biology", subject: "Batch: Biology" }));
+assert.ok(!D.vagueTopic({ topicTaught: "Echo and speed of sound", chapter: "Sound", subject: "Physics" }));
+assert.ok(!D.vagueTopic({ topicTaught: "Doubt clearing and PYQ", chapter: "Structure of atom", subject: "Chemistry" }));
 assert.strictEqual(D.parseRating("5"), 5);
 assert.strictEqual(D.parseRating(0), null);
 assert.ok(D.badRating({ rating: "9" }) && !D.badRating({ rating: "" }) && !D.badRating({}));

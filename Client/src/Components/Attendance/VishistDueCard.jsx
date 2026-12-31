@@ -117,7 +117,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
 
             {open === key ? (
               <div className="mt-4 space-y-3">
-                <DiaryFields value={diary} onChange={setDiary} autoFocus />
+                <DiaryFields value={diary} onChange={setDiary} autoFocus subject={visit.subject || ""} />
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -141,7 +141,7 @@ export function VishistDueCard({ portalName, showEmpty = false, onRecorded }) {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={busy || !diaryReady(diary)}
+                    disabled={busy || !diaryReady(diary, visit.subject || "")}
                     onClick={() => answer(visit, true)}
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 sm:flex-none"
                   >

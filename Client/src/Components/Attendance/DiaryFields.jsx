@@ -1,4 +1,8 @@
-import { RATING_LABELS } from "../../utils/vishistDiary";
+import { RATING_LABELS, vagueTopic } from "../../utils/vishistDiary";
+
+const norm = (t) => String(t || "").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+const plainSame = (value, subject) =>
+  norm(value?.topicTaught) === norm(value?.chapter) ? "chapter" : subject ? "subject" : "chapter";
 
 /**
  * "What was taught" for a SATHEE VISHIST session: topic (required), chapter
@@ -6,7 +10,8 @@ import { RATING_LABELS } from "../../utils/vishistDiary";
  * students understand?" 1-5 with a comment (optional).
  * value = { topicTaught, chapter, homework, rating, feedback }.
  */
-export default function DiaryFields({ value, onChange, autoFocus = false }) {
+export default function DiaryFields({ value, onChange, autoFocus = false, subject = "" }) {
+  const vague = vagueTopic(value, subject);
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.value.slice(0, 300) });
   const input =
     "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-4 focus:ring-violet-100";
@@ -20,8 +25,13 @@ export default function DiaryFields({ value, onChange, autoFocus = false }) {
           onChange={set("topicTaught")}
           autoFocus={autoFocus}
           placeholder="e.g. Newton's 2nd law – numericals"
-          className={`mt-1 ${input}`}
+          className={`mt-1 ${input} ${vague ? "border-amber-500 ring-2 ring-amber-200" : ""}`}
         />
+        {vague ? (
+          <span className="mt-1 block text-xs font-medium text-amber-800">
+            This is just the {plainSame(value, subject)} name. Write what exactly was taught, e.g. &quot;Sound – echo and speed of sound, numericals 1–10&quot;.
+          </span>
+        ) : null}
       </label>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-xs font-semibold text-slate-700">
