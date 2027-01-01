@@ -4,6 +4,7 @@ import { LogOut, ChevronLeft, ChevronRight, Menu, X, Building2, LayoutGrid } fro
 import HCLLogo from "../assets/HCL.svg";
 import SatheeLogo from "../assets/sathee-logo.png";
 import { isSatheeKendra, isStandalonePortal } from "../utils/portalMapping";
+import GreetingScreen from "./common/GreetingScreen";
 
 function NavButtons({
   navItems,
@@ -229,6 +230,7 @@ export function MainLayout({
         ) : null}
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 bg-[#F1F5F9]">
+          <GreetingScreen />
           {children}
         </main>
       </div>
