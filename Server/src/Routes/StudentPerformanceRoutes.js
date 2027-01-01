@@ -11,6 +11,7 @@ const {
   getAttendanceSummary,
   getDailyPresence,
   getStudentDays,
+  getAttendanceEdits,
   getAttendanceRange,
   getAttendanceDetail,
   getStudentAttendanceHistory,
@@ -54,6 +55,8 @@ router.get("/attendance-summary", authenticate, requireAdminOrPartner, getAttend
 router.get("/daily-presence", authenticate, requireAdminOrPartner, getDailyPresence);
 // Each student present / absent per day (Progress and Analytics -> Student Register).
 router.get("/student-days", authenticate, requireAdminOrPartner, getStudentDays);
+// Saved classes corrected afterwards: who changed which marks.
+router.get("/attendance-edits", authenticate, requireAdminOrPartner, getAttendanceEdits);
 router.post(
   "/daily-attendance",
   authenticate,

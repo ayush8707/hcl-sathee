@@ -6,6 +6,7 @@ import { getCanonicalCentreKey, getCentreValueFromPortal, isAdminRole, matchesPo
 import { fetchAllStudents } from "../../services/students";
 import { fetchHolidays } from "../../services/holidays";
 import HolidaysPanel from "./HolidaysPanel";
+import AttendanceEditsList from "./AttendanceEditsList";
 import { PERIODS, longDate, pct, periodRange, shortDate, summariseCentres } from "../../utils/dailyAttendance";
 
 // Categorical slots 1 and 2 (validated pair): present = blue, absent = orange;
@@ -311,6 +312,9 @@ export default function DailyAttendanceTab({ portalName }) {
 
           <CentreTable centres={centres} />
         </>
+      ) : null}
+      {!loading && !error ? (
+        <AttendanceEditsList {...range} centre={centreParam} showCentre={showAll} />
       ) : null}
     </section>
   );
