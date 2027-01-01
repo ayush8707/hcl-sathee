@@ -5,6 +5,7 @@ import AnnouncementFilters from "../../Components/Announcements/AnnouncementFilt
 import { ConfirmDeleteModal, ViewModal } from "../../Components/Announcements/AnnouncementModals";
 import { MainLayout } from "../../Components/MainLayout";
 import LoginNoticeEditor from "../../Components/Announcements/LoginNoticeEditor";
+import GreetingEditor from "../../Components/Announcements/GreetingEditor";
 import {
   createAnnouncement,
   fetchAnnouncements,
@@ -236,6 +237,7 @@ export default function AdminAnnouncements({
           )}
 
           {!readOnly ? <LoginNoticeEditor /> : null}
+          {!readOnly ? <GreetingEditor /> : null}
 
           <AnnouncementFilters
             search={search}
