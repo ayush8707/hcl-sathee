@@ -15,6 +15,10 @@ import { getApiErrorMessage } from "../../utils/apiRequest";
 import { fetchHolidays } from "../../services/holidays";
 import { holidaySetFor } from "../../utils/workingDays";
 import HolidaysPanel from "./HolidaysPanel";
+import LeaveForm from "./LeaveForm";
+import LeavesPanel from "./LeavesPanel";
+import { fetchStudentLeaves } from "../../services/studentLeaves";
+import { LEAVE_REASONS, approvedLeaveOn, leaveStatus } from "../../utils/studentLeaves";
 
 const TONES = {
   emerald: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -32,6 +36,7 @@ function Cell({ value }) {
   if (value === "P") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-emerald-100 text-xs font-bold text-emerald-700" title="Present">✓</span>;
   if (value === "A") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-red-100 text-xs font-bold text-red-700" title="Absent">✗</span>;
   if (value === "-") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-slate-100 text-xs text-slate-500" title="Class held, not marked">–</span>;
+  if (value === "H") return <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-violet-100 text-xs font-bold text-violet-700" title="Gone to hometown (approved leave; counts as absent)">H</span>;
   return <span className="inline-block h-6 w-6" title="No class for this course" />;
 }
 
@@ -80,6 +85,8 @@ export default function StudentRegisterTab({ portalName }) {
   const [course, setCourse] = useState("");
   const [search, setSearch] = useState("");
   const [allCalls, setAllCalls] = useState(false);
+  const [selected, setSelected] = useState(() => new Set()); // student ids ticked for "gone home"
+  const [leaveFor, setLeaveFor] = useState(null); // students in the "gone home" form
 
   const range = useMemo(() => monthRange(month), [month]);
   const showAll = isAdmin && scope === "all";
@@ -119,6 +126,22 @@ export default function StudentRegisterTab({ portalName }) {
     };
   }, [range]);
 
+  // Students gone to their hometown (approved ones show as "H"; still absent).
+  const todayIso = isoOf(new Date());
+  const leaveRange = useMemo(() => ({ from: range.from, to: range.to > todayIso ? range.to : todayIso }), [range, todayIso]);
+  const [leaves, setLeaves] = useState([]);
+  const [leavesTick, setLeavesTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetchStudentLeaves({ ...leaveRange, centre: centreParam })
+      .then((rows) => live && setLeaves(rows))
+      .catch(() => live && setLeaves([]));
+    return () => {
+      live = false;
+    };
+  }, [leaveRange, centreParam, leavesTick]);
+  const reloadLeaves = () => setLeavesTick((n) => n + 1);
+
   const [followUps, setFollowUps] = useState({ key: "", list: [] });
   useEffect(() => {
     let live = true;
@@ -155,6 +178,26 @@ export default function StudentRegisterTab({ portalName }) {
         : buildRegister({ students: centreStudents, days: result.days, ...range, holidays: holidaySetFor(portalName, holidayList) }),
     [loading, showAll, centreStudents, result.days, range, portalName, holidayList]
   );
+
+  // A day they were away on approved leave shows "H" (still absent).
+  const cellOf = (r, d) => {
+    const v = r.cells[d];
+    return (v === "A" || v === "-") && approvedLeaveOn(leaves, r.student.id, d) ? "H" : v;
+  };
+  const rowById = useMemo(() => new Map((register?.rows || []).map((r) => [String(r.student.id), r])), [register]);
+  const statusOf = (id) => {
+    const r = rowById.get(String(id));
+    const presentDates = r ? Object.keys(r.cells).filter((d) => r.cells[d] === "P") : [];
+    return leaveStatus(leaves, id, todayIso, presentDates);
+  };
+  const studentsById = useMemo(() => new Map(centreStudents.map((st) => [String(st.id), st])), [centreStudents]);
+  const toggleSelected = (id) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   // Admin: every centre side by side.
   const comparison = useMemo(() => {
@@ -214,7 +257,7 @@ export default function StudentRegisterTab({ portalName }) {
         followUpText(lastCall.get(String(r.student.id))),
         r.student.phone || "",
         r.student.parents?.fatherPhone || "",
-        ...register.dates.map((d) => ({ P: "P", A: "A", "-": "not marked" })[r.cells[d]] || ""),
+        ...register.dates.map((d) => ({ P: "P", A: "A", "-": "not marked", H: "gone home" })[cellOf(r, d)] || ""),
       ]),
     });
 
@@ -370,6 +413,9 @@ export default function StudentRegisterTab({ portalName }) {
                       {r.student.name} <span className="text-xs text-slate-500">· {r.course}</span>
                     </p>
                     <p className="text-xs text-slate-600">
+                      {statusOf(r.student.id)?.kind === "away" ? (
+                        <b className="text-violet-700">Gone home, back {short(statusOf(r.student.id).leave.to)} · </b>
+                      ) : null}
                       {r.notMarked ? "Not marked" : "Absent"}
                       {r.missedInARow > 1 ? ` · missed ${r.missedInARow} class days in a row` : ""}
                     </p>
@@ -407,6 +453,15 @@ export default function StudentRegisterTab({ portalName }) {
             </div>
           ) : null}
 
+          <LeavesPanel
+            leaves={leaves.filter((l) => studentsById.has(l.studentId))}
+            studentsById={studentsById}
+            statusOf={statusOf}
+            isAdmin={isAdmin}
+            canLog={canLog}
+            onChanged={reloadLeaves}
+          />
+
           <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
               <label className="relative">
@@ -423,6 +478,22 @@ export default function StudentRegisterTab({ portalName }) {
                 </button>
               ) : null}
               <span className="text-xs text-slate-500">{visible.length} students · lowest attendance first</span>
+              {canLog && selected.size ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setLeaveFor(centreStudents.filter((st) => selected.has(String(st.id))))}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-semibold text-white"
+                  >
+                    Mark gone to hometown ({selected.size})
+                  </button>
+                  <button type="button" onClick={() => setSelected(new Set())} className="text-xs font-semibold text-slate-600 hover:underline">
+                    Clear
+                  </button>
+                </>
+              ) : canLog ? (
+                <span className="text-xs text-slate-500">Tick students to mark them gone to hometown.</span>
+              ) : null}
               <button type="button" onClick={downloadRegister} disabled={!visible.length} className="ml-auto inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
                 <Download size={15} /> Download register
               </button>
@@ -454,10 +525,37 @@ export default function StudentRegisterTab({ portalName }) {
                     {visible.map((r) => (
                       <tr key={r.student.id} className="hover:bg-blue-50/40">
                         <td className="sticky left-0 z-10 border-b border-slate-100 bg-white px-3 py-1.5">
-                          <p className="font-medium text-slate-800">{r.student.name}</p>
+                          <p className="flex items-center gap-1.5 font-medium text-slate-800">
+                            {canLog ? (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${r.student.name}`}
+                                checked={selected.has(String(r.student.id))}
+                                onChange={() => toggleSelected(String(r.student.id))}
+                              />
+                            ) : null}
+                            {r.student.name}
+                          </p>
                           <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
                             {r.course} <GroupBadge group={r.group} />
                           </p>
+                          {(() => {
+                            const st = statusOf(r.student.id);
+                            if (!st) return null;
+                            const l = st.leave;
+                            const text =
+                              st.kind === "away"
+                                ? `Gone home · back ${short(l.to)}`
+                                : st.kind === "waiting"
+                                  ? `Gone home ${short(l.from)}–${short(l.to)} · waiting for approval`
+                                  : `Not back · was due ${short(l.to)}`;
+                            const tone = st.kind === "overdue" ? "bg-red-100 text-red-800" : st.kind === "waiting" ? "bg-amber-100 text-amber-900" : "bg-violet-100 text-violet-800";
+                            return (
+                              <p title={`${LEAVE_REASONS[l.reason] || l.reason}${l.note ? `: ${l.note}` : ""}`} className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}>
+                                {text}
+                              </p>
+                            );
+                          })()}
                         </td>
                         <td className="border-b border-slate-100 px-2 py-1.5 text-center">
                           <p className="font-semibold text-slate-900">{r.pct == null ? "—" : `${r.pct}%`}</p>
@@ -473,7 +571,7 @@ export default function StudentRegisterTab({ portalName }) {
                           ) : null}
                         </td>
                         {register.dates.map((d) => (
-                          <td key={d} className="border-b border-slate-100 px-0.5 py-1.5 text-center"><Cell value={r.cells[d]} /></td>
+                          <td key={d} className="border-b border-slate-100 px-0.5 py-1.5 text-center"><Cell value={cellOf(r, d)} /></td>
                         ))}
                       </tr>
                     ))}
@@ -486,6 +584,7 @@ export default function StudentRegisterTab({ portalName }) {
             <span className="flex items-center gap-1"><Cell value="P" /> Present</span>
             <span className="flex items-center gap-1"><Cell value="A" /> Absent</span>
             <span className="flex items-center gap-1"><Cell value="-" /> Class held, not marked</span>
+            <span className="flex items-center gap-1"><Cell value="H" /> Gone to hometown (approved; counts as absent)</span>
             <span>Blank: no class for that course</span>
           </p>
 
@@ -525,6 +624,18 @@ export default function StudentRegisterTab({ portalName }) {
       ) : null}
 
       {formFor ? <FollowUpForm student={formFor} onClose={() => setFormFor(null)} onSaved={onCallSaved} /> : null}
+      {leaveFor ? (
+        <LeaveForm
+          students={leaveFor}
+          isAdmin={isAdmin}
+          onClose={() => setLeaveFor(null)}
+          onSaved={() => {
+            setLeaveFor(null);
+            setSelected(new Set());
+            reloadLeaves();
+          }}
+        />
+      ) : null}
     </section>
   );
 }
