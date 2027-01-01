@@ -31,3 +31,11 @@ export const fetchStudentDays = async ({ from, to, centre }) => {
   });
   return response.data.days ?? [];
 };
+
+/** Saved classes that were corrected afterwards: [{ date, subject, time, editedByName, createdAt, changes: [{ name, from, to }] }]. */
+export const fetchAttendanceEdits = async ({ from, to, centre }) => {
+  const response = await api.get("/api/students/performance/attendance-edits", {
+    params: { from, to, ...(centre ? { centre } : {}) },
+  });
+  return response.data.edits ?? [];
+};

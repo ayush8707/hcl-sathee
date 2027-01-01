@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ImagePlus, Loader2, Save, X } from "lucide-react";
+import { AlertTriangle, Camera, ImagePlus, Loader2, Pencil, Save, X } from "lucide-react";
+import { getSession } from "../../utils/authSession";
+import { isAdminRole } from "../../utils/portalMapping";
 import SelfieCamera from "./SelfieCamera";
 import { compressImageForUpload } from "../../utils/compressImage";
 import { classDraftKey, clearClassDraft, loadClassDraft, saveClassDraft } from "../../utils/classDraft";
@@ -108,6 +110,10 @@ function ClassAttendanceTable({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [locked, setLocked] = useState(false);
+  // Correcting a saved class: the marks as saved, to undo and to count changes.
+  const [editing, setEditing] = useState(false);
+  const [savedMarks, setSavedMarks] = useState({});
+  const [confirm, setConfirm] = useState(null); // { present, absent, changed } before saving
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [photoFile, setPhotoFile] = useState(null);
@@ -178,6 +184,7 @@ function ClassAttendanceTable({
         }
       } else {
         clearClassDraft(draftKey);
+        setSavedMarks(next);
       }
       setStatusById(next);
       setLocked((prev) => prev || allMarked);
@@ -258,7 +265,49 @@ function ClassAttendanceTable({
     setPhotoPreview(null);
   };
 
-  const handleSave = async () => {
+  const startEditing = () => {
+    setLocked(false);
+    setEditing(true);
+    setError("");
+    setMessage("Change the marks that were wrong, then tap Save changes. The admin will see what was changed.");
+  };
+
+  const cancelEditing = () => {
+    setStatusById(savedMarks);
+    setEditing(false);
+    setLocked(true);
+    setMessage("");
+    setError("");
+    clearClassDraft(draftKey);
+  };
+
+  // Step 1: check every student is marked, then ask "did you take attendance?"
+  const handleSave = () => {
+    if (locked || saving) return;
+    const marks = students.map((student) => statusById[String(student.id)]);
+    if (!marks.some((m) => m === "present" || m === "absent")) {
+      setError("Mark at least one student Present or Absent before saving.");
+      setMessage("");
+      return;
+    }
+    if (marks.some((m) => m !== "present" && m !== "absent")) {
+      setError("Mark Present or Absent for every student before saving.");
+      setMessage("");
+      return;
+    }
+    const changed = editing
+      ? students.filter((student) => savedMarks[String(student.id)] && savedMarks[String(student.id)] !== statusById[String(student.id)]).length
+      : null;
+    setConfirm({
+      present: marks.filter((m) => m === "present").length,
+      absent: marks.filter((m) => m === "absent").length,
+      changed,
+    });
+  };
+
+  // Step 2: confirmed, save.
+  const doSave = async () => {
+    setConfirm(null);
     if (locked || saving) return;
 
     const records = students
@@ -310,9 +359,12 @@ function ClassAttendanceTable({
         );
       } else {
         setLocked(true);
+        setEditing(false);
         clearClassDraft(draftKey);
         setMessage(
-          `Saved attendance for ${result.savedCount || records.length} student(s).`
+          result.changed
+            ? `Saved. ${result.changed} student${result.changed === 1 ? "" : "s"} changed; the admin will see this correction.`
+            : `Saved attendance for ${result.savedCount || records.length} student(s).`
         );
       }
       if (photoFile) {
@@ -337,21 +389,84 @@ function ClassAttendanceTable({
           <p className="mt-0.5 text-xs text-slate-500">
             {classItem.time ? `${classItem.time} · ` : ""}
             {students.length} student{students.length === 1 ? "" : "s"}
-            {locked ? " · Saved" : ""}
+            {locked ? " · Saved" : editing ? " · Correcting saved attendance" : ""}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={locked || saving || loading || !students.length}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-            locked ? "bg-emerald-600" : "bg-sky-600 hover:bg-sky-700"
-          }`}
-        >
-          <Save size={16} />
-          {locked ? "Saved" : saving ? "Saving…" : "Save"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {locked && canCorrect(date) ? (
+            <button
+              type="button"
+              onClick={startEditing}
+              disabled={saving || loading}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Pencil size={15} /> Edit attendance
+            </button>
+          ) : null}
+          {editing && !saving ? (
+            <button
+              type="button"
+              onClick={cancelEditing}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={locked || saving || loading || !students.length}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 ${
+              locked ? "bg-emerald-600" : "bg-sky-600 hover:bg-sky-700"
+            }`}
+          >
+            <Save size={16} />
+            {locked ? "Saved" : saving ? "Saving…" : editing ? "Save changes" : "Save"}
+          </button>
+        </div>
       </div>
+
+      {confirm ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" role="dialog" aria-label="Confirm attendance">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-slate-800 shadow-xl">
+            <h4 className="text-lg font-bold text-slate-900">{editing ? "Save these changes?" : "Did you take attendance?"}</h4>
+            <p className="mt-1 text-sm text-slate-600">{classHeading(classItem, students)}{classItem.time ? ` · ${classItem.time}` : ""}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-xl bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200">
+                <p className="text-2xl font-bold text-emerald-700">{confirm.present}</p>
+                <p className="text-xs font-semibold text-emerald-800">Present</p>
+              </div>
+              <div className="rounded-xl bg-red-50 px-3 py-2 ring-1 ring-red-200">
+                <p className="text-2xl font-bold text-red-700">{confirm.absent}</p>
+                <p className="text-xs font-semibold text-red-800">Absent</p>
+              </div>
+            </div>
+            {confirm.absent === 0 ? (
+              <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  <b>Nobody is marked absent.</b> Check that every student is really in the class before saving.
+                </span>
+              </p>
+            ) : null}
+            {editing ? (
+              <p className="mt-3 text-sm text-slate-700">
+                {confirm.changed
+                  ? `${confirm.changed} student${confirm.changed === 1 ? "" : "s"} changed. The admin will see this correction.`
+                  : "Nothing has changed from what was saved."}
+              </p>
+            ) : null}
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={doSave} className="flex-1 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-700">
+                Yes, save
+              </button>
+              <button type="button" onClick={() => setConfirm(null)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">
+                Go back
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {message ? (
         <div className="mx-5 mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">
@@ -609,6 +724,18 @@ function ClassAttendanceTable({
   );
 }
 
+// A SATHEE MITRA can correct a saved class for today and the last 2 days
+// (the same window as marking a class late); the admin any day.
+const EDIT_DAYS = 2;
+const pad2 = (n) => String(n).padStart(2, "0");
+const localIso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const canCorrect = (date) => {
+  if (isAdminRole(getSession()?.role)) return true;
+  const oldest = new Date();
+  oldest.setDate(oldest.getDate() - EDIT_DAYS);
+  return Boolean(date) && date >= localIso(oldest) && date <= localIso(new Date());
+};
+
 export default function ClassSubjectAttendanceTables({
   portalName = "",
   userCentre = null,
@@ -795,8 +922,8 @@ export default function ClassSubjectAttendanceTables({
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Mark Class Attendance</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Everyone starts as Present. Tap A for the students who are absent, then Save once. After saving, the
-          table is locked.
+          Everyone starts as Present. Tap A for the students who are absent, then Save. Made a mistake? Tap Edit
+          attendance on a saved class (today or the last 2 days); the admin sees every correction.
         </p>
       </div>
 

@@ -19,6 +19,8 @@ const BATCH_PREFIX = "Batch: ";
 const { normalizeCourseCode, resolveEnrolledSubjects } = require("../Utils/courseSubjects");
 const { classDateProblem } = require("../Utils/attendanceDates");
 const { summariseDailyPresence, summariseStudentDays } = require("../Utils/dailyPresence");
+const AttendanceEdit = require("../Models/AttendanceEdit");
+const User = require("../Models/User");
 const { uploadToStorage } = require("../config/storage");
 
 const subjectPct = (row) => {
@@ -346,6 +348,23 @@ exports.saveDailySubjectAttendance = wrap(
         .map((student) => [String(student.id), student])
     );
 
+    // Already saved? Then this is a correction: note every mark that changes.
+    const classKey = (id, subject) => `${id}|${String(subject).trim().toLowerCase()}`;
+    let beforeRows = [];
+    try {
+      beforeRows = await DailySubjectAttendance.findByDateRange(dateOnly, dateOnly, null);
+    } catch (error) {
+      // Only the change record depends on this; the save goes ahead.
+      console.warn("Could not read the class's saved marks:", error.message);
+    }
+    const before = new Map(
+      beforeRows
+        .filter((r) => String(r.time || "").trim() === timeKey)
+        .map((r) => [classKey(r.studentId, r.subject), r.status])
+    );
+    const changes = [];
+    let editCentre = centre || null;
+
     for (const row of attendanceRecords) {
       const studentId = row?.studentId;
       if (studentId == null || studentId === "") {
@@ -392,6 +411,12 @@ exports.saveDailySubjectAttendance = wrap(
         continue;
       }
 
+      const previous = before.get(classKey(student.id, rowSubject));
+      if (previous && previous !== row.status) {
+        changes.push({ studentId: String(student.id), name: student.name, subject: rowSubject, from: previous, to: row.status });
+        editCentre = editCentre || student.centre;
+      }
+
       try {
         const log = await DailySubjectAttendance.upsert({
           studentId: student.id,
@@ -427,6 +452,26 @@ exports.saveDailySubjectAttendance = wrap(
       aggregates.push(await recomputeSubjectAttendance(pair.studentId, pair.subject));
     }
 
+    // A saved class corrected: keep who changed what, for the admin.
+    let edit = null;
+    if (changes.length) {
+      let me = null;
+      try {
+        me = await User.findById(req.user?.id);
+      } catch {
+        me = null;
+      }
+      edit = await AttendanceEdit.create({
+        centre: editCentre,
+        date: dateOnly,
+        subject: subjectName,
+        time: timeKey,
+        editedBy: req.user?.id,
+        editedByName: me?.name || null,
+        changes,
+      });
+    }
+
     return ok(res, {
       message: "Daily subject attendance saved",
       date: dateOnly,
@@ -437,6 +482,8 @@ exports.saveDailySubjectAttendance = wrap(
       records: saved,
       aggregates,
       errors,
+      changed: changes.length,
+      edit,
     });
   },
   {
@@ -675,4 +722,15 @@ exports.getStudentDays = wrap(
     return ok(res, { from: q.from, to: q.to, days: summariseStudentDays(records) });
   },
   { label: "Student Days Error", message: "Failed to load student attendance" }
+);
+
+/** GET /api/students/performance/attendance-edits?from&to[&centre]: saved classes that were corrected. */
+exports.getAttendanceEdits = wrap(
+  async (req, res) => {
+    const q = dailyQuery(req);
+    if (q.error) return fail(res, 400, q.error);
+    if (q.empty) return ok(res, { edits: [] });
+    return ok(res, { edits: await AttendanceEdit.findByRange(q.from, q.to, q.centre) });
+  },
+  { label: "Attendance Edits Error", message: "Failed to load attendance changes" }
 );
