@@ -17,6 +17,7 @@ import { loadScheduleForPortal } from "../../services/schedules";
 import { suggestTopic } from "../../utils/scheduleTopics";
 import { fetchVishistAttendance } from "../../services/vishistAttendance";
 import ClassTeacherCheck from "./ClassTeacherCheck";
+import { fetchStudentLeaves } from "../../services/studentLeaves";
 
 // "SHYAM SIR" / "Shyam Sir" -> "shyam", to find a teacher's saved answer.
 const teacherKey = (name = "") =>
@@ -90,6 +91,8 @@ const classHeading = (classItem, students = []) => {
 const classKey = (classItem, index) =>
   `${classItem.time || "notime"}::${classItem.subject || ""}::${classItem.course || ""}::${index}`;
 
+const EMPTY_LEAVES = new Map();
+
 function ClassAttendanceTable({
   classItem,
   students,
@@ -99,6 +102,7 @@ function ClassAttendanceTable({
   teacherRecord = null,
   onTeacherSaved,
   index,
+  onLeave = EMPTY_LEAVES,
 }) {
   const [statusById, setStatusById] = useState({});
   // Filled from the teaching schedule (which may load a moment later); the
@@ -175,7 +179,8 @@ function ClassAttendanceTable({
           const id = String(student.id);
           const drafted = draft?.statusById?.[id];
           if (next[id] !== "present" && next[id] !== "absent") {
-            next[id] = drafted === "absent" || drafted === "present" ? drafted : "present";
+            // Away on approved leave: starts as Absent.
+            next[id] = drafted === "absent" || drafted === "present" ? drafted : onLeave.has(id) ? "absent" : "present";
           }
         }
         if (draft) {
@@ -203,6 +208,7 @@ function ClassAttendanceTable({
     centre,
     date,
     draftKey,
+    onLeave,
     students.length,
     students.map((student) => `${student.id}:${student.classSubject || ""}`).join(","),
   ]);
@@ -656,6 +662,9 @@ function ClassAttendanceTable({
                     </td>
                     <td className="px-5 py-3.5 text-sm font-medium text-gray-800">
                       {student.name || "—"}
+                      {onLeave.has(String(student.id)) ? (
+                        <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">Gone home</span>
+                      ) : null}
                       {(classItem.course &&
                         normalizeCourseKey(student.course) !== normalizeCourseKey(classItem.course)) ||
                       (!classItem.course && hasSeveralCourses) ? (
@@ -825,6 +834,19 @@ export default function ClassSubjectAttendanceTables({
       active = false;
     };
   }, [portalName, isCustomCentre]);
+
+  // Students on approved "gone to hometown" leave that day: tagged, start as Absent.
+  const [onLeave, setOnLeave] = useState(() => new Map());
+  useEffect(() => {
+    if (isCustomCentre) return undefined;
+    let active = true;
+    fetchStudentLeaves({ from: date, to: date })
+      .then((rows) => active && setOnLeave(new Map(rows.filter((l) => l.status === "approved" && l.from <= date && date <= l.to).map((l) => [l.studentId, l]))))
+      .catch(() => active && setOnLeave(new Map()));
+    return () => {
+      active = false;
+    };
+  }, [date, isCustomCentre]);
 
   useEffect(() => {
     if (isCustomCentre) return undefined;
@@ -1060,6 +1082,7 @@ export default function ClassSubjectAttendanceTables({
               students={matched}
               date={date}
               centre={centre}
+              onLeave={onLeave}
               suggestedTopic={suggestTopic(scheduleRows, classItem.subject, date)}
               teacherRecord={
                 classItem.teacher
